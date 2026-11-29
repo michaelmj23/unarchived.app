@@ -1,0 +1,36 @@
+# Unarchived
+
+A gallery exhibit app for photographers (CIS 2103 final project). Build themed exhibits,
+then show them full screen to visitors, who can heart their favourite photos.
+
+- **Tech:** C# on .NET 8 (`net8.0-windows`), WinForms
+- **Spec:** [`docs/Unarchived_Builder_Checklist.pdf`](docs/Unarchived_Builder_Checklist.pdf), with
+  [`docs/Unarchived_Wireframes_v2.pdf`](docs/Unarchived_Wireframes_v2.pdf) for layout
+
+## Layout
+
+| Folder | What it holds |
+|---|---|
+| `src/Unarchived.Core` | Rules layer: models, validation, saving. No WinForms. Every change goes through it. |
+| `src/Unarchived.App` | WinForms screens. They call the rules layer and never repeat its rules. |
+| `tests/Unarchived.Core.Tests` | xUnit tests for the rules layer (checklist section 3.6). |
+| `docs` | Pitch, wireframes and builder checklist. |
+
+## Build and test
+
+Requires Windows and the .NET 8 SDK or newer (Visual Studio 2022+ with the .NET desktop workload).
+
+```powershell
+dotnet build
+dotnet test
+dotnet run --project src/Unarchived.App
+```
+
+## Decisions where the docs disagree
+
+1. An exhibit whose saved theme no longer exists displays as **Black** (section 1), not Urban.
+2. A corrupt save file is backed up as `gallery-backup-YYYYMMDD-HHMMSS.dat` (section 3.5), not `.bak`.
+3. The PIN is asked when switching **to Owner mode**; switching to Exhibit mode is free.
+4. Each Home card has its own Start showcase action; the sidebar Showcase item opens the last viewed exhibit.
+5. The 3-second heart cooldown is app-wide, not per photo.
+6. In Exhibit mode, the Profile photo count leaves out photos inside hidden exhibits.
