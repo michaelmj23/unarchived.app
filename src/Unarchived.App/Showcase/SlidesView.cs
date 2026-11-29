@@ -1,0 +1,307 @@
+using Unarchived.App.Controls;
+using Unarchived.App.Imaging;
+using Unarchived.App.Theming;
+using Unarchived.Core.Models;
+using Unarchived.Core.Services;
+
+namespace Unarchived.App.Showcase;
+
+/// <summary>
+/// The Showcase slides: progress bar, "Exhibit | 4 / 12", the photo in a 4:3 frame, caption card,
+/// heart button (Exhibit mode with Visitor favorites on), previous/next arrows, and a filmstrip.
+/// </summary>
+public sealed class SlidesView : Control
+{
+    private readonly GalleryService _service;
+    private readonly Exhibit _exhibit;
+    private readonly SlideshowPlayer<Photo> _player;
+    private readonly ShowcaseColors _colors;
+    private readonly System.Windows.Forms.Timer _tick = new() { Interval = 200 };
+    private Rectangle _prev, _next, _heart, _close;
+    private readonly List<Rectangle> _film = [];
+    private int _hover = -1;
+    private string? _toast;
+    private DateTime _toastUntil;
+
+    public SlidesView(GalleryService service, Exhibit exhibit, SlideshowPlayer<Photo> player, ShowcaseColors colors)
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
+            | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+        _service = service;
+        _exhibit = exhibit;
+        _player = player;
+        _colors = colors;
+        TabStop = true;
+        AccessibleRole = AccessibleRole.Graphic;
+        _tick.Tick += (_, _) =>
+        {
+            // Redraw while the heart cooldown or a message is counting down.
+            if (_service.HeartCooldownRemaining is not null || _toast is not null)
+                Invalidate();
+        };
+        _tick.Start();
+        Disposed += (_, _) => _tick.Dispose();
+        UpdateAccessibleName();
+    }
+
+    /// <summary>Next was pressed on the last photo.</summary>
+    public event EventHandler? PastEnd;
+
+    public event EventHandler? CloseRequested;
+
+    public bool HeartsAvailable => !_service.IsOwnerMode && _exhibit.VisitorFavorites;
+
+    public void Next()
+    {
+        if (_player.IsAtLast)
+        {
+            PastEnd?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+        _player.Next();
+        Changed();
+    }
+
+    public void Previous()
+    {
+        _player.Previous();
+        Changed();
+    }
+
+    public void ShowLast()
+    {
+        _player.GoTo(_player.Count - 1);
+        Changed();
+    }
+
+    /// <summary>Hearts the current photo (Exhibit mode only; the service enforces every rule).</summary>
+    public void Heart()
+    {
+        if (!HeartsAvailable || _player.Current is not Photo photo)
+            return;
+        try
+        {
+            _service.AddHeart(photo);
+        }
+        catch (Core.Rules.RuleViolationException ex)
+        {
+            ShowToast(ex.Message);
+        }
+        Invalidate();
+    }
+
+    private void Changed()
+    {
+        UpdateAccessibleName();
+        Invalidate();
+        Parent?.Invalidate();
+        BackgroundChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The background color changes with the photo when Ambient backdrop is on.</summary>
+    public event EventHandler? BackgroundChanged;
+
+    public Color CurrentBackground => _colors.BackgroundFor(_player.Current);
+
+    private void UpdateAccessibleName()
+    {
+        Photo? p = _player.Current;
+        AccessibleName = p is null ? "Showcase" : $"{p.Title}, photo {_player.PositionText}";
+    }
+
+    private void ShowToast(string message)
+    {
+        _toast = message;
+        _toastUntil = DateTime.Now.AddSeconds(2.5);
+    }
+
+    // ---- Input ----
+
+    protected override bool IsInputKey(Keys keyData) =>
+        keyData is Keys.Left or Keys.Right || base.IsInputKey(keyData);
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        int hover = _prev.Contains(e.Location) ? 1 : _next.Contains(e.Location) ? 2 : _heart.Contains(e.Location) ? 3
+            : _close.Contains(e.Location) ? 4 : _film.FindIndex(r => r.Contains(e.Location)) is int f and >= 0 ? 10 + f : -1;
+        if (hover != _hover)
+        {
+            _hover = hover;
+            Cursor = hover >= 0 ? Cursors.Hand : Cursors.Default;
+            Invalidate();
+        }
+        base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        Focus();
+        if (_prev.Contains(e.Location))
+            Previous();
+        else if (_next.Contains(e.Location))
+            Next();
+        else if (_heart.Contains(e.Location))
+            Heart();
+        else if (_close.Contains(e.Location))
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+        else if (_film.FindIndex(r => r.Contains(e.Location)) is int i and >= 0)
+        {
+            _player.GoTo(i);
+            Changed();
+        }
+        base.OnMouseClick(e);
+    }
+
+    // ---- Painting ----
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        Photo? photo = _player.Current;
+        Color bg = _colors.BackgroundFor(photo);
+        Color text = ShowcaseColors.TextOn(bg);
+        Color muted = ShowcaseColors.MutedOn(bg);
+        Color accent = _colors.VisibleAccentOn(bg);
+        g.Clear(bg);
+        Drawing.Smooth(g);
+        int u = LogicalToDeviceUnits(1);
+        int margin = 48 * u;
+
+        // Progress bar: one segment per photo, up to the current one highlighted.
+        int count = Math.Max(1, _player.Count);
+        int gap = count > 40 ? 2 * u : 6 * u;
+        float seg = (Width - margin * 2 - gap * (count - 1)) / (float)count;
+        for (int i = 0; i < count; i++)
+        {
+            var r = new RectangleF(margin + i * (seg + gap), 18 * u, seg, 4 * u);
+            Color c = i <= _player.Index ? accent : Palette.Mix(bg, text, 0.22);
+            Drawing.FillPill(g, r, c);
+        }
+
+        // Header.
+        TextRenderer.DrawText(g, $"{_exhibit.Name}  |  {_player.PositionText}", Fonts.Body,
+            new Rectangle(margin, 32 * u, Width / 2, 26 * u), text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        _close = new Rectangle(Width - margin - 30 * u, 30 * u, 30 * u, 30 * u);
+        TextRenderer.DrawText(g, "Esc to exit", Fonts.Small, new Rectangle(_close.X - 110 * u, _close.Y, 100 * u, _close.Height), muted,
+            TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+        RoundGlyph(g, _close, "✕", _hover == 4, text, bg);
+
+        // Photo.
+        int filmHeight = 92 * u;
+        var area = new Rectangle(margin + 90 * u, 76 * u, Width - (margin + 90 * u) * 2, Height - 76 * u - filmHeight - 40 * u);
+        Rectangle frame = PhotoPainter.FourByThree(area);
+        Image? image = photo is null ? null : ImageCache.Get(photo.FilePath, ImageCache.Display);
+        PhotoPainter.Draw(g, frame, image, photo?.Rotation ?? 0, Palette.Mix(bg, Color.Black, 0.15), 14 * u);
+
+        // Arrows.
+        int arrow = 48 * u;
+        _prev = new Rectangle(frame.X - arrow - 36 * u, frame.Y + frame.Height / 2 - arrow / 2, arrow, arrow);
+        _next = new Rectangle(frame.Right + 36 * u, _prev.Y, arrow, arrow);
+        RoundGlyph(g, _prev, "‹", _hover == 1, text, bg);
+        RoundGlyph(g, _next, "›", _hover == 2, text, bg);
+
+        // Caption card.
+        if (photo is not null && _exhibit.ShowCaptions)
+        {
+            string caption = photo.GetCaptionText();
+            Size titleSize = TextRenderer.MeasureText(photo.Title, Fonts.Label);
+            Size capSize = caption.Length == 0 ? Size.Empty : TextRenderer.MeasureText(caption, Fonts.Small);
+            int w = Math.Min(frame.Width / 2, Math.Max(titleSize.Width, capSize.Width) + 36 * u);
+            int h = 18 * u + titleSize.Height + (caption.Length == 0 ? 0 : capSize.Height + 4 * u);
+            var card = new Rectangle(frame.X + 16 * u, frame.Bottom - h - 16 * u, w, h);
+            Drawing.FillPill(g, card, Color.FromArgb(245, 255, 255, 255), radius: 12 * u);
+            TextRenderer.DrawText(g, photo.Title, Fonts.Label, new Rectangle(card.X + 16 * u, card.Y + 9 * u, card.Width - 24 * u, titleSize.Height),
+                Color.FromArgb(30, 31, 34), TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            if (caption.Length > 0)
+            {
+                TextRenderer.DrawText(g, caption, Fonts.Small, new Rectangle(card.X + 16 * u, card.Y + 13 * u + titleSize.Height, card.Width - 24 * u, capSize.Height),
+                    Color.FromArgb(100, 100, 106), TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            }
+        }
+
+        // Heart button: Exhibit mode with Visitor favorites on. Never in Owner mode.
+        _heart = Rectangle.Empty;
+        if (photo is not null && HeartsAvailable)
+        {
+            TimeSpan? cooldown = _service.HeartCooldownRemaining;
+            string label = cooldown is TimeSpan left
+                ? $"❤ {photo.Hearts.Count}  ·  {Math.Ceiling(left.TotalSeconds):0}s"
+                : $"❤ {photo.Hearts.Count}";
+            Size size = TextRenderer.MeasureText(label, Fonts.Label);
+            _heart = new Rectangle(frame.Right - size.Width - 52 * u, frame.Bottom - 56 * u, size.Width + 36 * u, 40 * u);
+            Color fill = cooldown is null ? Color.White : Color.FromArgb(225, 230, 230, 232);
+            if (_hover == 3 && cooldown is null)
+                fill = Color.FromArgb(255, 244, 244, 246);
+            Drawing.FillPill(g, _heart, fill);
+            TextRenderer.DrawText(g, label, Fonts.Label, _heart, cooldown is null ? Color.FromArgb(214, 54, 64) : Color.FromArgb(130, 130, 136),
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            if (Focused && ShowFocusCues)
+            {
+                using var pen = new Pen(accent, 2f);
+                using var path = Drawing.RoundedRect(Rectangle.Inflate(_heart, 3, 3), (_heart.Height + 6) / 2);
+                g.DrawPath(pen, path);
+            }
+        }
+
+        // Toast for refused hearts ("Wait a moment before hearting again.").
+        if (_toast is not null)
+        {
+            if (DateTime.Now > _toastUntil)
+            {
+                _toast = null;
+            }
+            else
+            {
+                Size size = TextRenderer.MeasureText(_toast, Fonts.Body);
+                var r = new Rectangle(frame.X + (frame.Width - size.Width - 32 * u) / 2, frame.Y + 16 * u, size.Width + 32 * u, size.Height + 16 * u);
+                Drawing.FillPill(g, r, Color.FromArgb(235, 30, 31, 34));
+                Drawing.CenterText(g, _toast, Fonts.Body, Color.White, r);
+            }
+        }
+
+        DrawFilmstrip(g, new Rectangle(margin, Height - filmHeight - 16 * u, Width - margin * 2, filmHeight), accent, bg);
+    }
+
+    private void DrawFilmstrip(Graphics g, Rectangle area, Color accent, Color bg)
+    {
+        _film.Clear();
+        int u = LogicalToDeviceUnits(1);
+        int h = area.Height - 12 * u;
+        int w = h * 4 / 3;
+        int gap = 12 * u;
+        int perRow = Math.Max(1, (area.Width + gap) / (w + gap));
+        // Keep the current photo in view: start the strip so it is centered where possible.
+        int first = Math.Clamp(_player.Index - perRow / 2, 0, Math.Max(0, _player.Count - perRow));
+        int shown = Math.Min(perRow, _player.Count - first);
+        int total = shown * w + (shown - 1) * gap;
+        int x = area.X + (area.Width - total) / 2;
+
+        for (int i = 0; i < _player.Count; i++)
+        {
+            if (i < first || i >= first + shown)
+            {
+                _film.Add(Rectangle.Empty);
+                continue;
+            }
+            var r = new Rectangle(x + (i - first) * (w + gap), area.Y + 6 * u, w, h);
+            _film.Add(r);
+            Photo p = _player.Items[i];
+            PhotoPainter.Draw(g, r, ImageCache.Get(p.FilePath), p.Rotation, Palette.Mix(bg, Color.Black, 0.15), 8 * u);
+            bool selected = i == _player.Index;
+            if (selected || _hover == 10 + i)
+            {
+                using var pen = new Pen(selected ? accent : ShowcaseColors.MutedOn(bg), selected ? 3f * u : 1.5f * u);
+                using var path = Drawing.RoundedRect(Rectangle.Inflate(r, 2 * u, 2 * u), 10 * u);
+                g.DrawPath(pen, path);
+            }
+        }
+    }
+
+    private static void RoundGlyph(Graphics g, Rectangle r, string glyph, bool hover, Color text, Color bg)
+    {
+        using var brush = new SolidBrush(Palette.Mix(bg, text, hover ? 0.28 : 0.14));
+        g.FillEllipse(brush, r);
+        using var font = new Font("Segoe UI", r.Height * 0.42f, GraphicsUnit.Pixel);
+        Drawing.CenterText(g, glyph, font, text, r);
+    }
+}

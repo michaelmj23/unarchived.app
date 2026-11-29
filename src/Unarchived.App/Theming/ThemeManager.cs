@@ -106,6 +106,8 @@ public static class ThemeManager
 
         if (control is IThemedControl themed)
             themed.ApplyTheme(p);
+        if (control is ScrollableControl { AutoScroll: true } or TextBoxBase { Multiline: true })
+            UseDarkScrollbars(control, p.IsDark);
         if (control is Form form && form.IsHandleCreated)
             UseDarkTitleBar(form, p.IsDark);
 
@@ -138,6 +140,35 @@ public static class ThemeManager
             case ProgressBar bar:
                 bar.ForeColor = p.Accent;
                 break;
+        }
+    }
+
+    // ---- Windows scrollbars ----
+
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowTheme(IntPtr hwnd, string? appName, string? idList);
+
+    private static readonly ConditionalWeakTable<Control, object> ScrollbarHooked = new();
+
+    /// <summary>Dark scrollbars in dark mode (Windows 10 1809 and later). Ignored elsewhere.</summary>
+    private static void UseDarkScrollbars(Control control, bool dark)
+    {
+        if (!control.IsHandleCreated)
+        {
+            if (!ScrollbarHooked.TryGetValue(control, out _))
+            {
+                ScrollbarHooked.Add(control, new object());
+                control.HandleCreated += (_, _) => UseDarkScrollbars(control, Current.IsDark);
+            }
+            return;
+        }
+        try
+        {
+            SetWindowTheme(control.Handle, dark ? "DarkMode_Explorer" : "Explorer", null);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            // Not supported: keep the default scrollbars.
         }
     }
 

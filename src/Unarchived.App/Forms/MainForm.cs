@@ -1,5 +1,6 @@
 using Unarchived.App.Controls;
 using Unarchived.App.Pages;
+using Unarchived.App.Showcase;
 using Unarchived.App.Theming;
 using Unarchived.Core.Models;
 using Unarchived.Core.Services;
@@ -10,7 +11,7 @@ namespace Unarchived.App.Forms;
 /// The main window: a sidebar (mode switch, navigation, save status, dark mode) and a content area
 /// that shows one page at a time.
 /// </summary>
-public sealed class MainForm : ThemedForm
+public sealed class MainForm : ThemedForm, INavigator
 {
     private const int SidebarWidth = 224;
 
@@ -24,6 +25,7 @@ public sealed class MainForm : ThemedForm
     private readonly ToggleSwitch _darkMode;
     private readonly System.Windows.Forms.Timer _saveTimer = new() { Interval = 900 };
     private PageKind _current;
+    private Exhibit? _lastShowcased;
 
     public MainForm(GalleryService service, bool showWelcome)
     {
@@ -111,7 +113,7 @@ public sealed class MainForm : ThemedForm
         UpdateMode();
         if (showWelcome && !service.Gallery.Profile.IsSaved)
         {
-            ((PlaceholderPage)GetPage(PageKind.Profile)).ShowWelcome = true;
+            ((ProfilePage)GetPage(PageKind.Profile)).ShowWelcome = true;
             Navigate(PageKind.Profile);
         }
         else
@@ -124,6 +126,12 @@ public sealed class MainForm : ThemedForm
 
     public void Navigate(PageKind kind)
     {
+        if (kind == PageKind.Showcase)
+        {
+            StartShowcaseFromSidebar();
+            return;
+        }
+
         PageBase page = GetPage(kind);
         _current = kind;
         foreach (var (k, item) in _nav)
@@ -144,10 +152,73 @@ public sealed class MainForm : ThemedForm
     {
         if (!_pages.TryGetValue(kind, out PageBase? page))
         {
-            page = new PlaceholderPage(_service, kind);
+            page = kind == PageKind.Profile ? new ProfilePage(_service, this) : new HomePage(_service, this);
             _pages[kind] = page;
         }
         return page;
+    }
+
+    // ---- Exhibits and Showcase ----
+
+    public void CreateExhibit()
+    {
+        Exhibit? created = null;
+        using var dialog = new TextPromptDialog("New exhibit", "Exhibit name", "", Core.Rules.Limits.ExhibitNameMax,
+            name => created = _service.CreateExhibit(name), okText: "Create");
+        if (dialog.ShowDialog(this) == DialogResult.OK && created is not null)
+            OpenExhibitEditor(created);
+    }
+
+    public void OpenExhibitEditor(Exhibit exhibit)
+    {
+        if (!_service.IsOwnerMode)
+            return;
+        using var editor = new ExhibitEditorForm(_service, exhibit);
+        editor.ShowDialog(this);
+        RefreshCurrentPage();
+    }
+
+    public void StartShowcase(Exhibit exhibit)
+    {
+        SlideshowPlayer<Photo>? player = null;
+        if (!UiErrors.Run(this, () => player = _service.StartShowcase(exhibit), "Starting the showcase"))
+            return;
+
+        _lastShowcased = exhibit;
+        ShowcaseOutcome outcome;
+        using (var showcase = new ShowcaseForm(_service, exhibit, player!))
+        {
+            showcase.ShowDialog(this);
+            outcome = showcase.Outcome;
+        }
+        // Back to studio and the 2-minute idle timeout both return to Home.
+        if (outcome != ShowcaseOutcome.Exited || _current != PageKind.Profile)
+            Navigate(PageKind.Home);
+        RefreshCurrentPage();
+    }
+
+    /// <summary>The sidebar's Showcase item: the last exhibit shown, or the first one that can be shown.</summary>
+    private void StartShowcaseFromSidebar()
+    {
+        Exhibit? target = _lastShowcased is not null && _service.VisibleExhibits.Contains(_lastShowcased)
+            && _service.TryGetShowcaseBlocker(_lastShowcased, out _)
+            ? _lastShowcased
+            : _service.VisibleExhibits.FirstOrDefault(e => _service.TryGetShowcaseBlocker(e, out _));
+
+        if (target is null)
+        {
+            MessageDialog.Show(this, _service.IsOwnerMode
+                ? "There's nothing to show yet. Add photos to an exhibit, then start the showcase."
+                : "There are no exhibits to show yet.", "Showcase");
+            return;
+        }
+        StartShowcase(target);
+    }
+
+    private void RefreshCurrentPage()
+    {
+        if (_pages.TryGetValue(_current, out PageBase? page))
+            page.OnNavigatedTo();
     }
 
     // ---- Mode ----
@@ -181,7 +252,9 @@ public sealed class MainForm : ThemedForm
 
     // ---- Saving and dark mode ----
 
-    private void OnGalleryChanged(object? sender, EventArgs e)
+    private void OnGalleryChanged(object? sender, EventArgs e) => UiThread.Post(this, AfterGalleryChanged);
+
+    private void AfterGalleryChanged()
     {
         _saveStatus.Text = "Saving...";
         _saveTimer.Stop();
