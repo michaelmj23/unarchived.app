@@ -1,0 +1,10 @@
+* text=auto
+
+# Never touch line endings in binary files
+*.pdf binary
+*.docx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.dat binary
