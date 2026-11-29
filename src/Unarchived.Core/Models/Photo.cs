@@ -52,29 +52,29 @@ public abstract class Photo : IPresentable
     public string Title
     {
         get => _title;
-        set => _title = PhotoRules.ValidateTitle(value);
+        internal set => _title = PhotoRules.ValidateTitle(value);
     }
 
     public string Caption
     {
         get => _caption;
-        set => _caption = PhotoRules.ValidateCaption(value);
+        internal set => _caption = PhotoRules.ValidateCaption(value);
     }
 
     public string Story
     {
         get => _story;
-        set => _story = PhotoRules.ValidateStory(value);
+        internal set => _story = PhotoRules.ValidateStory(value);
     }
 
     public IReadOnlyList<string> Tags => _tags;
 
-    public CameraSettings Camera { get; set; } = CameraSettings.Empty;
+    public CameraSettings Camera { get; internal set; } = CameraSettings.Empty;
 
     public IReadOnlyList<string> DominantColors
     {
         get => _dominantColors;
-        set => _dominantColors = PhotoRules.ValidateDominantColors(value);
+        internal set => _dominantColors = PhotoRules.ValidateDominantColors(value);
     }
 
     public FavoriteCounter Hearts { get; }
@@ -82,20 +82,20 @@ public abstract class Photo : IPresentable
     public int Rotation
     {
         get => _rotation;
-        set => _rotation = PhotoRules.ValidateRotation(value);
+        internal set => _rotation = PhotoRules.ValidateRotation(value);
     }
 
     /// <summary>Turns the photo a further 90 degrees clockwise (270 wraps to 0). The file is never changed.</summary>
-    public void Rotate() => Rotation = (Rotation + 90) % 360;
+    internal void Rotate() => Rotation = (Rotation + 90) % 360;
 
     /// <summary>Replaces all tags with the normalized list.</summary>
-    public void SetTags(IEnumerable<string?> tags) => _tags = TagRules.NormalizeAll(tags);
+    internal void SetTags(IEnumerable<string?> tags) => _tags = TagRules.NormalizeAll(tags);
 
     /// <summary>Adds one tag (normalized). Adding a tag that is already there does nothing.</summary>
-    public void AddTag(string? tag) => SetTags(_tags.Append(tag));
+    internal void AddTag(string? tag) => SetTags(_tags.Append(tag));
 
     /// <summary>Removes one tag, matched after normalizing.</summary>
-    public void RemoveTag(string? tag)
+    internal void RemoveTag(string? tag)
     {
         string? normalized = TagRules.Normalize(tag);
         _tags = _tags.Where(t => t != normalized).ToList();

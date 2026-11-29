@@ -32,11 +32,11 @@ public sealed class Exhibit
     /// </summary>
     public string? ThemeName { get; internal set; }
 
-    public bool ShowCaptions { get; set; } = true;
+    public bool ShowCaptions { get; internal set; } = true;
 
-    public bool AmbientBackdrop { get; set; } = true;
+    public bool AmbientBackdrop { get; internal set; } = true;
 
-    public bool VisitorFavorites { get; set; } = true;
+    public bool VisitorFavorites { get; internal set; } = true;
 
     /// <summary>All photos in order, including ones whose file is missing.</summary>
     public IReadOnlyList<Photo> Photos => _photos;
@@ -52,7 +52,7 @@ public sealed class Exhibit
         _photos.Any(p => p != except && string.Equals(p.ContentHash, contentHash, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Adds a photo at the end. The same content twice in one exhibit is rejected.</summary>
-    public void AddPhoto(Photo photo)
+    internal void AddPhoto(Photo photo)
     {
         ArgumentNullException.ThrowIfNull(photo);
         if (ContainsContent(photo.ContentHash))
@@ -72,14 +72,14 @@ public sealed class Exhibit
     }
 
     /// <summary>Removes a photo from this exhibit only. Deleting its copy is a separate, asked-for step.</summary>
-    public void RemovePhoto(Photo photo)
+    internal void RemovePhoto(Photo photo)
     {
         if (!_photos.Remove(photo))
             throw new RuleViolationException(RuleMessages.PhotoNotInExhibit);
     }
 
     /// <summary>Moves the photo at <paramref name="from"/> to <paramref name="to"/>. Both positions must exist.</summary>
-    public void MovePhoto(int from, int to)
+    internal void MovePhoto(int from, int to)
     {
         if (from < 0 || from >= _photos.Count || to < 0 || to >= _photos.Count)
             throw new RuleViolationException(RuleMessages.PositionOutOfRange, Fields.Position);
@@ -95,7 +95,7 @@ public sealed class Exhibit
     /// Points a photo at a new copy (relink or replace), keeping its details and hearts.
     /// The new content can't match another photo in this exhibit.
     /// </summary>
-    public void ReplacePhotoFile(Photo photo, string newFilePath, string newContentHash)
+    internal void ReplacePhotoFile(Photo photo, string newFilePath, string newContentHash)
     {
         if (!_photos.Contains(photo))
             throw new RuleViolationException(RuleMessages.PhotoNotInExhibit);

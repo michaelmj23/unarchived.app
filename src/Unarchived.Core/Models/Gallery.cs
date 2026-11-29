@@ -26,7 +26,7 @@ public sealed class Gallery
     // ---- Exhibits -------------------------------------------------------------------------
 
     /// <summary>Creates an exhibit with the Urban theme. Names are required, at most 60 characters, and unique ignoring case.</summary>
-    public Exhibit CreateExhibit(string? name)
+    internal Exhibit CreateExhibit(string? name)
     {
         string valid = NameRules.ValidateExhibitName(name);
         EnsureExhibitNameFree(valid, except: null);
@@ -36,7 +36,7 @@ public sealed class Gallery
     }
 
     /// <summary>Renames an exhibit. Renaming to its own name (any case) is allowed.</summary>
-    public void RenameExhibit(Exhibit exhibit, string? newName)
+    internal void RenameExhibit(Exhibit exhibit, string? newName)
     {
         EnsureOwned(exhibit);
         string valid = NameRules.ValidateExhibitName(newName);
@@ -45,7 +45,7 @@ public sealed class Gallery
     }
 
     /// <summary>Removes the exhibit and its photo entries. Photo files are handled separately.</summary>
-    public void DeleteExhibit(Exhibit exhibit)
+    internal void DeleteExhibit(Exhibit exhibit)
     {
         EnsureOwned(exhibit);
         _exhibits.Remove(exhibit);
@@ -73,7 +73,7 @@ public sealed class Gallery
     public ExhibitTheme ResolveTheme(Exhibit exhibit) => FindTheme(exhibit.ThemeName) ?? ExhibitTheme.Black;
 
     /// <summary>Adds a custom theme. Names are unique ignoring case, including against built-in names.</summary>
-    public ExhibitTheme AddTheme(string? name, string? accentColor)
+    internal ExhibitTheme AddTheme(string? name, string? accentColor)
     {
         var theme = ExhibitTheme.CreateCustom(name, accentColor);
         if (FindTheme(theme.Name) is not null || NameRules.SameName(theme.Name, ExhibitTheme.Black.Name))
@@ -86,7 +86,7 @@ public sealed class Gallery
     /// Deletes a custom theme. Built-in themes can't be deleted. Exhibits that used it are set to
     /// "No theme" (null), which displays as Black.
     /// </summary>
-    public void DeleteTheme(string? name)
+    internal void DeleteTheme(string? name)
     {
         ExhibitTheme theme = FindTheme(name)
             ?? throw new RuleViolationException(RuleMessages.ThemeNotFound, Fields.ThemeName);
@@ -99,7 +99,7 @@ public sealed class Gallery
     }
 
     /// <summary>Sets an exhibit's theme. The theme must exist (Black can't be chosen).</summary>
-    public void SetExhibitTheme(Exhibit exhibit, string? themeName)
+    internal void SetExhibitTheme(Exhibit exhibit, string? themeName)
     {
         EnsureOwned(exhibit);
         ExhibitTheme theme = FindTheme(themeName)

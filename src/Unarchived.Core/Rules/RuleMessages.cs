@@ -54,6 +54,14 @@ public static class RuleMessages
     public const string ThemeNotFound = "That theme doesn't exist.";
     public const string BuiltInThemeCannotBeDeleted = "Built-in themes can't be deleted.";
 
+    // Service-level
+    public const string HeartsTurnedOff = "Hearts are turned off for this exhibit.";
+    public const string ExhibitUnavailable = "This exhibit isn't available right now.";
+    public const string PhotoUnavailable = "This photo isn't available right now.";
+    public const string PhotoNotInGallery = "That photo is no longer in the gallery.";
+    public const string PinNotSetUp = "Set up a PIN before switching to Exhibit mode.";
+    public const string NoPhotosChosen = "Choose at least one photo to add.";
+
     // Profile
     public const string ProfileNameRequired = "Enter your name.";
     public static readonly string ProfileNameTooLong = $"Names can be at most {Limits.ProfileNameMax} characters.";

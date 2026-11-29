@@ -25,45 +25,45 @@ public sealed class Photographer
     public string Name
     {
         get => _name;
-        set => _name = ProfileRules.ValidateName(value);
+        internal set => _name = ProfileRules.ValidateName(value);
     }
 
     public string Bio
     {
         get => _bio;
-        set => _bio = ProfileRules.ValidateBio(value);
+        internal set => _bio = ProfileRules.ValidateBio(value);
     }
 
     public IReadOnlyList<string> Specialties
     {
         get => _specialties;
-        set => _specialties = ProfileRules.ValidateSpecialties(value);
+        internal set => _specialties = ProfileRules.ValidateSpecialties(value);
     }
 
     public string Email
     {
         get => _email;
-        set => _email = ProfileRules.ValidateEmail(value);
+        internal set => _email = ProfileRules.ValidateEmail(value);
     }
 
     /// <summary>Like "instagram.com/yourname". The QR code points here.</summary>
     public string SocialLink
     {
         get => _socialLink;
-        set => _socialLink = ProfileRules.ValidateSocialLink(value);
+        internal set => _socialLink = ProfileRules.ValidateSocialLink(value);
     }
 
     public string Website
     {
         get => _website;
-        set => _website = ProfileRules.ValidateWebsite(value);
+        internal set => _website = ProfileRules.ValidateWebsite(value);
     }
 
     /// <summary>Path of the avatar copy in AppData\Local\Unarchived\Profile (JPG or PNG), or null for initials.</summary>
     public string? AvatarPath
     {
         get => _avatarPath;
-        set
+        internal set
         {
             if (string.IsNullOrWhiteSpace(value))
             {
@@ -80,7 +80,7 @@ public sealed class Photographer
     public bool IsSaved { get; private set; }
 
     /// <summary>Marks the profile as saved. The name must be filled in first.</summary>
-    public void MarkSaved()
+    internal void MarkSaved()
     {
         ProfileRules.ValidateName(_name);
         IsSaved = true;
