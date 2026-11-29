@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Developer tool for the manual checklist: decrypt gallery.dat to JSON, edit it, encrypt it back.
+       Works only for the Windows account that created the file (DPAPI current-user scope). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>unarchived-savefile</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Unarchived.Core\Unarchived.Core.csproj" />
+  </ItemGroup>
+
+</Project>

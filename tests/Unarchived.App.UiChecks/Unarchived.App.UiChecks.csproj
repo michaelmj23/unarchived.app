@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Scripted run of the builder checklist's manual checks (section 7) against the real windows.
+       Run it with: dotnet run, giving the project path and then an empty scratch folder (see README).
+       Windows open off-screen; dialogs are answered by a scripted responder. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Unarchived.App\Unarchived.App.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,4 +1,5 @@
 using Unarchived.App.Theming;
+using Unarchived.Core.Abstractions;
 using Unarchived.Core.Models;
 using Unarchived.Core.Services;
 
@@ -23,14 +24,16 @@ public sealed class ShowcaseForm : Form
     private readonly Exhibit _exhibit;
     private readonly ShowcaseColors _colors;
     private readonly SlidesView _slides;
-    private readonly InactivityMonitor _idle = new(InactivityMonitor.ShowcaseTimeout);
+    private readonly InactivityMonitor _idle;
     private readonly System.Windows.Forms.Timer _idleTimer = new() { Interval = 1000 };
     private readonly ActivityFilter _activity;
     private Control? _stage;
     private MostLovedView? _mostLoved;
 
-    public ShowcaseForm(GalleryService service, Exhibit exhibit, SlideshowPlayer<Photo> player)
+    /// <param name="clock">Only tests pass this, to run the 2-minute idle timeout without waiting.</param>
+    public ShowcaseForm(GalleryService service, Exhibit exhibit, SlideshowPlayer<Photo> player, IClock? clock = null)
     {
+        _idle = new InactivityMonitor(InactivityMonitor.ShowcaseTimeout, clock);
         _service = service;
         _exhibit = exhibit;
         _colors = new ShowcaseColors(service.ResolveTheme(exhibit), exhibit.AmbientBackdrop);

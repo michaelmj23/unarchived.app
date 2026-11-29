@@ -14,7 +14,9 @@ then show them full screen to visitors, who can heart their favourite photos.
 | `src/Unarchived.Core` | Rules layer: models, validation, saving. No WinForms. Every change goes through it. |
 | `src/Unarchived.App` | WinForms screens. They call the rules layer and never repeat its rules. |
 | `tests/Unarchived.Core.Tests` | xUnit tests for the rules layer (checklist section 3.6). |
-| `docs` | Pitch, wireframes and builder checklist. |
+| `tests/Unarchived.App.UiChecks` | Scripted run of the manual checklist (section 7) against the real windows. |
+| `tools/Unarchived.SaveFileTool` | Decrypts `gallery.dat` to JSON and back, for the "edit the save file" check. |
+| `docs` | Pitch, wireframes, builder checklist, and the [manual test report](docs/Manual-Test-Report.md). |
 
 ## Build and test
 
@@ -32,6 +34,12 @@ gallery, point it at another folder first:
 ```powershell
 $env:UNARCHIVED_DATA_DIR = "$env:TEMP\unarchived-test"
 dotnet run --project src/Unarchived.App
+```
+
+Scripted manual checks (opens the real windows off-screen; use any empty folder):
+
+```powershell
+dotnet run --project tests/Unarchived.App.UiChecks -- "$env:TEMP\unarchived-uichecks"
 ```
 
 ## Decisions where the docs disagree

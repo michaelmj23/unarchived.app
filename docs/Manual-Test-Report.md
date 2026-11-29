@@ -1,0 +1,110 @@
+# Unarchived: manual checklist report
+
+Checklist section 7 ("Manual checks"), run on 2026-11-29 against commit after Phase 5 (Windows 11, .NET 8).
+
+**How each check was run**
+
+- **UI**: a scripted run of the real windows (`tests/Unarchived.App.UiChecks`). It opens the actual
+  forms off-screen, types into their fields, clicks their buttons, answers dialogs by clicking the
+  button a person would, and checks what the screen and the save files show afterwards.
+  Result: **50 / 50 passed**.
+- **Unit**: covered by the automated rule tests (`tests/Unarchived.Core.Tests`, **306 passed**).
+- **App**: the real `Unarchived.exe` was launched and its windows read.
+- **Render**: every screen was rendered in light and dark mode, in Owner and Exhibit mode, with
+  generated photos (4000×3000, 300×200, portrait, rotated, missing) and checked by eye.
+- **You**: needs a person (see the last section).
+
+To rerun the scripted checks (any empty folder works; your real gallery is not touched):
+
+```powershell
+dotnet run --project tests/Unarchived.App.UiChecks -- "$env:TEMP\unarchived-uichecks"
+```
+
+## Results
+
+| # | Checklist item | How | Result |
+|---|---|---|---|
+| 1 | Fresh install: first launch opens Profile with the welcome message; Home shows placeholders until saved | UI | Pass |
+| 2 | Create an exhibit, add 3 photos, reorder, restart: order kept | UI (drag simulated with mouse events) | Pass |
+| 3 | Exhibit editor: rename, add a photo, Done; reopen keeps changes | UI | Pass |
+| 4 | Delete a copy from `Photos`, reopen: "File not found", Relink copies it back into `Photos` | UI | Pass |
+| 5 | Start showcase on an exhibit with zero photos: disabled with a tooltip | UI | Pass |
+| 6 | Owner mode: no heart button in the Showcase; no heart by any route | UI + Unit | Pass |
+| 7 | Exhibit mode: heart in Showcase, Most loved counts match, restart keeps them | UI | Pass |
+| 8 | Deleted copy: counted in Owner mode; gone from photos, counts, tags and hearts in Exhibit mode | UI + Unit | Pass |
+| 9 | Unknown theme set by editing the save file: shows Black; name unchanged after saving | UI + `unarchived-savefile` tool | Pass |
+| 10 | Exhibit mode: no edit controls work anywhere (incl. Profile); hearting works; restart opens Owner mode | UI + Unit | Pass |
+| 11 | Dark mode survives a restart; every screen readable | UI + Render | Pass |
+| 12 | Custom theme survives a restart | UI | Pass |
+| 13 | Invalid camera values ("1.8", "abc"): correct messages, nothing saved | UI | Pass |
+| 14 | PIN set on first launch; switching to Owner asks for it; wrong refused; 3 wrong lock 60 s | UI | Pass |
+| 15 | Forgot PIN: wrong answer refused; 3 wrong lock 60 s; correct answer shows the PIN; no data removed | UI | Pass |
+| 16 | Move or delete the original after import: the exhibit still shows the photo | UI | Pass |
+| 17 | Same photo in two exhibits: one copy in `Photos` | UI + Unit | Pass |
+| 18 | Batch with one corrupt file: whole batch cancelled, no new copies | UI + Unit | Pass |
+| 19 | Delete a custom theme used by an exhibit: the exhibit shows Black | UI | Pass |
+| 20 | Three wrong PINs, close and reopen: lock still applies | UI + Unit | Pass |
+| 21 | Delete `pin.dat`, reopen: asks for a new PIN, gallery still there | UI + Unit | Pass |
+| 22 | Security: change PIN with the wrong current PIN (refused), then the right one | UI | Pass |
+| 23 | Rotate a sideways photo: upright everywhere; copy byte-identical to the original | UI + Render | Pass |
+| 24 | Showcase idle for 2 minutes: returns to Home | UI (clock moved forward) | Pass |
+| 25 | Fresh install: dark mode is on | UI | Pass |
+| 26 | Remove a photo, answer No: copy kept. Another, answer Yes: copy deleted | UI | Pass |
+| 27 | Copied photo matches the original (size and hash) | UI + Unit | Pass |
+| 28 | Same photo under a different file name in one exhibit: rejected | UI + Unit | Pass |
+| 29 | Heart twice within 3 seconds: second refused with the wait message | UI + Unit | Pass |
+| 30 | Second copy of the app: "already open" and closes | App | Pass |
+| 31 | `gallery.dat` in Notepad: unreadable | UI (file bytes) | Pass |
+| 32 | Right-click Delete exhibit: confirms, then asks about copies (default No); originals untouched | UI | Pass |
+| 33 | `.gif` / `.heic`: "Only JPG and PNG photos are supported." | UI | Pass |
+| 34 | Same file twice in one exhibit: second add rejected | UI | Pass |
+| 35 | Corrupt save file: starts empty, backup kept with the old content | App | Pass (see note 1) |
+| 36 | 4000×3000 and 300×200 photos: both 4:3 without distortion | Render | Pass |
+| 37 | Exhibit card shows the most common tags | UI | Pass |
+| 38 | Photo viewer: no zoom controls; photos fit the 4:3 frame | UI + Render | Pass |
+| 39 | Profile values kept after a restart | UI | Pass |
+| 40 | Profile: bad email and bad link show messages, nothing saved | UI | Pass |
+| 41 | Profile: scan the QR code with a phone; it opens the social link | **You** | Not run (needs a phone) |
+| 42 | Profile: clear the social link; QR panel shows the disabled message | UI | Pass |
+| 43 | "Show contact details" off: email and website hidden on the contact card | UI | Pass |
+| 44 | Profile stats update after adding or hearting a photo | UI | Pass |
+| 45 | Profile stats in Exhibit mode skip a mostly-missing exhibit and missing photos' hearts | UI + Unit | Pass |
+| 46 | Most loved: auto-advance on and off | UI | Pass |
+
+Extra checks in the scripted run: rename to a blank or duplicate name shows the rule message;
+the Showcase goes photos → contact card → Most loved; Most loved shows its empty message;
+F opens the full-screen viewer; the removal question defaults to No on Enter; no unexpected
+errors were written to the error log during the run.
+
+**Notes**
+
+1. The checklist's item says "a `.bak` file exists". Section 3.5 names the backup
+   `gallery-backup-YYYYMMDD-HHMMSS.dat`, and the app follows section 3.5 (README decision 2).
+   The startup message read: *"Your save file could not be read. A backup was saved to:
+   …\gallery-backup-20261129-164902.dat. You are starting with an empty gallery."* The unreadable
+   file itself was left untouched.
+2. The save file is encrypted, so item 9 ("edit the save file") needs the helper tool:
+
+   ```powershell
+   dotnet run --project tools/Unarchived.SaveFileTool -- decrypt
+   ```
+   Edit `%LOCALAPPDATA%\Unarchived\gallery.json` in Notepad (with Unarchived closed), then:
+   ```powershell
+   dotnet run --project tools/Unarchived.SaveFileTool -- encrypt
+   ```
+
+## Still needs a person
+
+These were not (or cannot be) checked by script. Worth doing once before the demo:
+
+- **Scan the Profile QR code with a phone** (item 41). The script confirmed the code is generated
+  from `https://instagram.com/mayasantos` for the link `instagram.com/mayasantos`, but it didn't
+  decode the image; only a phone proves it scans.
+- **Drag photos in from File Explorer** onto the editor grid. The scripted run imports through the
+  same code path, but not the Windows drag-and-drop itself.
+- **The file pickers** (Add photos, Relink, Replace, Change photo, Save QR as image). These are
+  Windows dialogs the script can't click; the code behind them was exercised directly.
+- **Real camera or phone photos.** The run used generated JPG/PNG files. Phone photos that look
+  sideways are expected: the app never reads EXIF, so use Rotate (checklist decision).
+- **A look at every screen at your screen's size and scaling**, especially if Windows display
+  scaling is above 100%.
