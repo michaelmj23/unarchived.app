@@ -26,6 +26,14 @@ dotnet test
 dotnet run --project src/Unarchived.App
 ```
 
+The app keeps its data in `%LOCALAPPDATA%\Unarchived`. To try it without touching your real
+gallery, point it at another folder first:
+
+```powershell
+$env:UNARCHIVED_DATA_DIR = "$env:TEMP\unarchived-test"
+dotnet run --project src/Unarchived.App
+```
+
 ## Decisions where the docs disagree
 
 1. An exhibit whose saved theme no longer exists displays as **Black** (section 1), not Urban.

@@ -8,6 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Unarchived.App</RootNamespace>
     <AssemblyTitle>Unarchived</AssemblyTitle>
+    <AssemblyName>Unarchived</AssemblyName>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
 
   <ItemGroup>
