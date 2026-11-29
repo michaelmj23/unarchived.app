@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Self-contained builds for sharing (rebuild with the command in README)
+dist/

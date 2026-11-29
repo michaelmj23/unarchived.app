@@ -42,6 +42,19 @@ Scripted manual checks (opens the real windows off-screen; use any empty folder)
 dotnet run --project tests/Unarchived.App.UiChecks -- "$env:TEMP\unarchived-uichecks"
 ```
 
+## Sharing a build with testers
+
+Testers who won't touch the code can use a single self-contained `Unarchived.exe` (about 70 MB,
+.NET included, nothing to install; Windows 10/11 x64 only). To build it:
+
+```powershell
+dotnet publish src/Unarchived.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist/Unarchived-win-x64
+```
+
+The `dist` folder is not committed. Share `Unarchived.exe` (or a zip of it) by drive link or a
+GitHub release. Because the file isn't code-signed, Windows SmartScreen will warn on first run:
+click **More info**, then **Run anyway**.
+
 ## Decisions where the docs disagree
 
 1. An exhibit whose saved theme no longer exists displays as **Black** (section 1), not Urban.
