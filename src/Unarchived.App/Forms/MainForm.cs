@@ -2,6 +2,7 @@ using Unarchived.App.Controls;
 using Unarchived.App.Pages;
 using Unarchived.App.Showcase;
 using Unarchived.App.Theming;
+using Unarchived.Core.Abstractions;
 using Unarchived.Core.Models;
 using Unarchived.Core.Services;
 
@@ -24,11 +25,17 @@ public sealed class MainForm : ThemedForm, INavigator
     private readonly Label _saveStatus;
     private readonly System.Windows.Forms.Timer _saveTimer = new() { Interval = 900 };
     private PageKind _current;
-    private Exhibit? _lastShowcased;
+    private readonly InactivityMonitor _idle;
+    private readonly System.Windows.Forms.Timer _attractTimer = new() { Interval = 1000 };
+    private readonly IdleFilter _idleFilter;
+    private bool _inShowcase;
 
-    public MainForm(GalleryService service, bool showWelcome, PageKind? startPage = null)
+    /// <param name="clock">Only tests pass this, to run the attract loop's idle wait without waiting.</param>
+    public MainForm(GalleryService service, bool showWelcome, PageKind? startPage = null, IClock? clock = null)
     {
         _service = service;
+        _idle = new InactivityMonitor(InactivityMonitor.ShowcaseTimeout, clock);
+        _idleFilter = new IdleFilter(_idle);
         MinimumSize = new Size(1000, 680);
         Size = new Size(1240, 800);
         StartPosition = FormStartPosition.CenterScreen;
@@ -98,8 +105,18 @@ public sealed class MainForm : ThemedForm, INavigator
             _saveTimer.Stop();
             _saveStatus.Text = "All changes saved";
         };
+        // Attract loop: in Exhibit mode, two idle minutes start a self-playing "Showcase everything".
+        _attractTimer.Tick += (_, _) => MaybeStartAttractLoop();
+        Shown += (_, _) =>
+        {
+            Application.AddMessageFilter(_idleFilter);
+            _idle.Touch();
+            _attractTimer.Start();
+        };
         FormClosed += (_, _) =>
         {
+            Application.RemoveMessageFilter(_idleFilter);
+            _attractTimer.Dispose();
             _service.Changed -= OnGalleryChanged;
             _service.ModeChanged -= OnModeChanged;
             _saveTimer.Dispose();
@@ -192,18 +209,43 @@ public sealed class MainForm : ThemedForm, INavigator
         RefreshCurrentPage();
     }
 
+    /// <summary>An exhibit card's Start showcase: just that exhibit.</summary>
     public void StartShowcase(Exhibit exhibit)
     {
         SlideshowPlayer<Photo>? player = null;
-        if (!UiErrors.Run(this, () => player = _service.StartShowcase(exhibit), "Starting the showcase"))
-            return;
+        if (UiErrors.Run(this, () => player = _service.StartShowcase(exhibit), "Starting the showcase"))
+            RunShowcase(exhibit, player!, autoplay: false);
+    }
 
-        _lastShowcased = exhibit;
-        ShowcaseOutcome outcome;
-        using (var showcase = new ShowcaseForm(_service, exhibit, player!))
+    /// <summary>The sidebar's Showcase: every exhibit visitors can see, one after another.</summary>
+    private void StartShowcaseFromSidebar()
+    {
+        if (!_service.CanShowcaseAll)
         {
+            MessageDialog.Show(this, _service.IsOwnerMode
+                ? "There's nothing to show yet. Add photos to an exhibit, then start the showcase."
+                : "There are no exhibits to show yet.", "Showcase");
+            return;
+        }
+        SlideshowPlayer<Photo>? player = null;
+        if (UiErrors.Run(this, () => player = _service.StartShowcaseAll(), "Starting the showcase"))
+            RunShowcase(null, player!, autoplay: false);
+    }
+
+    private void RunShowcase(Exhibit? exhibit, SlideshowPlayer<Photo> player, bool autoplay)
+    {
+        _inShowcase = true;
+        ShowcaseOutcome outcome;
+        try
+        {
+            using var showcase = new ShowcaseForm(_service, exhibit, player, clock: null, autoplay);
             showcase.ShowDialog(this);
             outcome = showcase.Outcome;
+        }
+        finally
+        {
+            _inShowcase = false;
+            _idle.Touch();
         }
         // Back to studio and the 2-minute idle timeout both return to Home.
         if (outcome != ShowcaseOutcome.Exited || _current != PageKind.Profile)
@@ -211,22 +253,51 @@ public sealed class MainForm : ThemedForm, INavigator
         RefreshCurrentPage();
     }
 
-    /// <summary>The sidebar's Showcase item: the last exhibit shown, or the first one that can be shown.</summary>
-    private void StartShowcaseFromSidebar()
+    /// <summary>
+    /// The attract loop: in Exhibit mode with the setting on, after two minutes with no key press,
+    /// click or mouse movement, start "Showcase everything" playing by itself. Never while a
+    /// dialog is open.
+    /// </summary>
+    private void MaybeStartAttractLoop()
     {
-        Exhibit? target = _lastShowcased is not null && _service.VisibleExhibits.Contains(_lastShowcased)
-            && _service.TryGetShowcaseBlocker(_lastShowcased, out _)
-            ? _lastShowcased
-            : _service.VisibleExhibits.FirstOrDefault(e => _service.TryGetShowcaseBlocker(e, out _));
-
-        if (target is null)
-        {
-            MessageDialog.Show(this, _service.IsOwnerMode
-                ? "There's nothing to show yet. Add photos to an exhibit, then start the showcase."
-                : "There are no exhibits to show yet.", "Showcase");
+        if (_inShowcase || _service.IsOwnerMode || !_service.Gallery.Settings.AttractLoopEnabled || !_idle.IsExpired)
             return;
+        bool dialogOpen = Application.OpenForms.Cast<Form>().Any(f => f != this && f.Visible);
+        if (dialogOpen || !_service.CanShowcaseAll)
+            return;
+        RunShowcase(null, _service.StartShowcaseAll(), autoplay: true);
+    }
+
+    // ---- Closing in Exhibit mode ----
+
+    private const int WmSysCommand = 0x0112;
+    private const int ScClose = 0xF060;
+
+    /// <summary>
+    /// In Exhibit mode the window can't be closed without the PIN: the close button, Alt+F4 and the
+    /// taskbar's Close all ask for it. (Closing from code, as the app does to rebuild itself, and
+    /// Windows shutting down are not affected.)
+    /// </summary>
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmSysCommand && ((int)m.WParam & 0xFFF0) == ScClose && !_service.IsOwnerMode)
+        {
+            using var prompt = new PinPromptForm(_service, closingApp: true);
+            if (prompt.ShowDialog(this) != DialogResult.OK)
+                return;
         }
-        StartShowcase(target);
+        base.WndProc(ref m);
+    }
+
+    /// <summary>Counts key presses, clicks, wheel and mouse movement as activity for the attract loop.</summary>
+    private sealed class IdleFilter(InactivityMonitor idle) : IMessageFilter
+    {
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg is 0x0100 or 0x0104 or 0x0200 or 0x0201 or 0x0204 or 0x020A)
+                idle.Touch();
+            return false;
+        }
     }
 
     private void RefreshCurrentPage()
@@ -259,6 +330,7 @@ public sealed class MainForm : ThemedForm, INavigator
         bool exhibit = _service.Mode == AppMode.Exhibit;
         _mode.SelectedIndex = (int)_service.Mode;
         _viewOnly.Visible = exhibit;
+        MinimizeBox = !exhibit; // visitors can't tuck the app away
         Text = exhibit ? "Unarchived - Exhibit" : "Unarchived - Studio";
         foreach (PageBase page in _pages.Values)
             page.OnModeChanged();

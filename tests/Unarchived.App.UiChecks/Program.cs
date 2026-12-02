@@ -780,7 +780,7 @@ static class UiCheck
             var fresh = f.S.CreateExhibit("Unloved");
             Expect("Add 1 photo", d => Click(d, "Add photos"));
             PhotoFlows.ImportPhotos(main, f.S, fresh, [f.Image("unloved.jpg", 400, 300)]);
-            var view = new MostLovedView(f.S, fresh, Color.Blue, () => { });
+            var view = new MostLovedView(f.S.GetMostLoved(fresh), _ => fresh.Name, Color.Blue, () => { });
             return AllText(view).Contains(MostLovedResult.EmptyMessage);
         });
 
@@ -971,6 +971,99 @@ static class UiCheck
             return notOnPage && inDialog && square && saved && removable;
         });
 
+        // ---------- Changes list (Phase 10): Showcase everything, attract loop, PIN to close ----------
+
+        Check("Sidebar Showcase plays every exhibit's photos (not just one), then Most loved across all exhibits", () =>
+        {
+            var everything = f.S.StartShowcaseAll();
+            int expected = f.S.VisibleExhibits.Sum(e => f.S.VisiblePhotos(e).Count(p => !f.S.IsMissing(p)));
+            int exhibitsInRun = everything.Items.Select(p => f.S.FindExhibitOf(p)).Distinct().Count();
+            using var sc = new ShowcaseForm(f.S, null, everything, f.Clock);
+            Show(sc);
+            for (int i = 0; i < everything.Count; i++)
+                Key(sc, Keys.Right);
+            bool card = Get<Control>(sc, "_stage") is ContactCardView;
+            Key(sc, Keys.Right);
+            var view = Get<Control>(sc, "_stage") as MostLovedView;
+            bool lovedAll = view is not null && AllText(view).Contains("across all exhibits");
+            return everything.Count == expected && exhibitsInRun >= 2 && card && lovedAll;
+        });
+
+        Check("Exhibit mode attract loop: two idle minutes start a self-playing Showcase everything; a key press takes over", () =>
+        {
+            main.Close();
+            var kiosk = new MainForm(f.S, showWelcome: false, startPage: PageKind.Home, clock: f.Clock);
+            Show(kiosk);
+            f.S.SwitchToExhibitMode();
+            ShowcaseForm? started = null;
+            bool autoplaying = false, advanced = false, tookOver = false;
+            Expect("Unarchived - Showcase", form =>
+            {
+                var sc = (ShowcaseForm)form;
+                started = sc;
+                autoplaying = sc.IsAutoplaying;
+                var slides = Get<SlidesView>(sc, "_slides");
+                int before = slides.Player.Index;
+                Call(sc, "AutoplayStep");
+                advanced = slides.Player.Index == before + 1;
+                // A visitor presses a key: a real key message, so it goes through the message loop.
+                PostMessage(sc.Handle, 0x0100, (IntPtr)Keys.Right, IntPtr.Zero);
+                Pump(300);
+                tookOver = !sc.IsAutoplaying;
+                sc.Close();
+            });
+            f.Clock.Advance(119);
+            Pump(1300);
+            bool notYet = started is null;
+            f.Clock.Advance(2);
+            Pump(2000);
+            Assert(f.S.SwitchToOwnerMode("1234").Succeeded);
+            kiosk.Close();
+            main = f.NewMain();
+            DialogLog.Add($"    attract: notYet={notYet} started={started is not null} autoplaying={autoplaying} advanced={advanced} tookOver={tookOver}");
+            return notYet && started is not null && autoplaying && advanced && tookOver;
+        });
+
+        Check("Attract loop stays off in Owner mode and when turned off in Settings", () =>
+        {
+            main.Close();
+            var kiosk = new MainForm(f.S, showWelcome: false, startPage: PageKind.Home, clock: f.Clock);
+            Show(kiosk);
+            f.Clock.Advance(300);
+            Pump(1300);
+            bool ownerQuiet = !Application.OpenForms.OfType<ShowcaseForm>().Any();
+            f.S.SetAttractLoopEnabled(false);
+            f.S.SwitchToExhibitMode();
+            f.Clock.Advance(300);
+            Pump(1300);
+            bool offQuiet = !Application.OpenForms.OfType<ShowcaseForm>().Any();
+            foreach (var sc in Application.OpenForms.OfType<ShowcaseForm>().ToList()) sc.Close();
+            Assert(f.S.SwitchToOwnerMode("1234").Succeeded);
+            f.S.SetAttractLoopEnabled(true);
+            kiosk.Close();
+            main = f.NewMain();
+            return ownerQuiet && offQuiet;
+        });
+
+        Check("Exhibit mode: closing the window asks for the PIN; Cancel keeps it open, the right PIN closes it", () =>
+        {
+            const int WmSysCommand = 0x0112, ScClose = 0xF060;
+            f.S.SwitchToExhibitMode();
+            Pump();
+            bool noMinimize = !main.MinimizeBox;
+            Expect("Close Unarchived", d => Click(d, "Cancel"));
+            SendMessage(main.Handle, WmSysCommand, (IntPtr)ScClose, IntPtr.Zero);
+            Pump();
+            bool stillOpen = main.Visible && !main.IsDisposed;
+            Expect("Close Unarchived", d => { SetText(d, "_pin", "1234"); Click(d, "Close app"); });
+            SendMessage(main.Handle, WmSysCommand, (IntPtr)ScClose, IntPtr.Zero);
+            Pump();
+            bool closed = main.IsDisposed || !main.Visible;
+            main = f.NewMain();
+            bool ownerCloses = main.MinimizeBox;
+            return noMinimize && stillOpen && closed && ownerCloses;
+        });
+
         main.Close();
         Check("No unexpected errors were logged during the run", () =>
             !Directory.Exists(Path.Combine(Root, "harness-errors")) || Directory.GetFiles(Path.Combine(Root, "harness-errors")).Length == 0);
@@ -1059,6 +1152,12 @@ static class UiCheck
         Console.WriteLine(line);
         File.WriteAllLines(Path.Combine(Root, "results.txt"), Results);
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     static void Assert(bool condition)
     {

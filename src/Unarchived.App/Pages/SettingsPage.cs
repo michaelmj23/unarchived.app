@@ -21,6 +21,7 @@ public sealed class SettingsPage : PageBase
     private readonly ToggleSwitch _showCard = new() { Text = "Show profile card at end of showcase" };
     private readonly ToggleSwitch _showContact = new() { Text = "Show contact details" };
     private readonly ToggleSwitch _showQr = new() { Text = "Show QR code in showcase" };
+    private readonly ToggleSwitch _attract = new() { Text = "Play by itself when idle" };
     private readonly CardPanel _showcaseCard;
     private readonly CardPanel _securityCard;
     private readonly Label _dataFolder = new() { AutoSize = true, Margin = new Padding(0, 2, 0, 8) };
@@ -56,6 +57,8 @@ public sealed class SettingsPage : PageBase
         AddRow(showcase, _showCard.Text, "A card with your name and links after the last photo.", _showCard);
         AddRow(showcase, _showContact.Text, "Email and website on that card.", _showContact);
         AddRow(showcase, _showQr.Text, "A QR code for your social media link on that card.", _showQr);
+        AddRow(showcase, _attract.Text, "In Exhibit mode, after two idle minutes, every exhibit plays on its own until someone presses a key or clicks.", _attract);
+        _attract.CheckedChanged += (_, _) => Toggle(_attract, Service.SetAttractLoopEnabled, () => Service.Gallery.Settings.AttractLoopEnabled);
         _showCard.CheckedChanged += (_, _) => Toggle(_showCard, Service.SetShowProfileCardAtEnd, () => Service.Gallery.Settings.ShowProfileCardAtEnd);
         _showContact.CheckedChanged += (_, _) => Toggle(_showContact, Service.SetShowContactDetails, () => Service.Gallery.Settings.ShowContactDetails);
         _showQr.CheckedChanged += (_, _) => Toggle(_showQr, Service.SetShowQrCodeInShowcase, () => Service.Gallery.Settings.ShowQrCodeInShowcase);
@@ -112,6 +115,7 @@ public sealed class SettingsPage : PageBase
         _showCard.Checked = s.ShowProfileCardAtEnd;
         _showContact.Checked = s.ShowContactDetails;
         _showQr.Checked = s.ShowQrCodeInShowcase;
+        _attract.Checked = s.AttractLoopEnabled;
         _loading = false;
 
         // Visitors only get Appearance and the version.

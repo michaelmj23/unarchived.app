@@ -15,13 +15,16 @@ public sealed class PinPromptForm : DialogForm
     private readonly PillButton _unlock;
     private readonly System.Windows.Forms.Timer _lockTimer = new() { Interval = 500 };
 
-    public PinPromptForm(GalleryService service)
-        : base("Switch to Owner mode")
+    /// <param name="closingApp">True when the PIN is asked because someone is closing the app in Exhibit mode.</param>
+    public PinPromptForm(GalleryService service, bool closingApp = false)
+        : base(closingApp ? "Close Unarchived" : "Switch to Owner mode")
     {
         _service = service;
 
-        AddHeading("Switch to Owner mode");
-        AddText("Enter your 4-digit PIN to edit your exhibits.", muted: true);
+        AddHeading(closingApp ? "Close Unarchived" : "Switch to Owner mode");
+        AddText(closingApp
+            ? "Unarchived is in Exhibit mode, so visitors can't close it. Enter your PIN to close it."
+            : "Enter your 4-digit PIN to edit your exhibits.", muted: true);
         _error = AddField("PIN", _pin);
 
         var forgot = new LinkLabel { Text = "Forgot PIN?", AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
@@ -34,7 +37,7 @@ public sealed class PinPromptForm : DialogForm
         AddRow(forgot);
 
         var cancel = CreateButton("Cancel", PillStyle.Secondary, DialogResult.Cancel);
-        _unlock = CreateButton("Unlock", PillStyle.Primary);
+        _unlock = CreateButton(closingApp ? "Close app" : "Unlock", PillStyle.Primary);
         _unlock.Click += (_, _) => Submit();
         AddButtons(cancel, _unlock);
         AcceptButton = _unlock;

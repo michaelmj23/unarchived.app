@@ -98,6 +98,7 @@ public sealed class GalleryStore
         // A cosmetic value isn't worth losing the gallery over: an unknown scale falls back to 100%.
         gallery.Settings.UiScalePercent = AppSettings.UiScales.Contains(s.UiScalePercent) ? s.UiScalePercent : AppSettings.DefaultUiScale;
         gallery.Settings.AnimationsEnabled = s.AnimationsEnabled;
+        gallery.Settings.AttractLoopEnabled = s.AttractLoopEnabled;
         // Mode is never read: a new Gallery is always in Owner mode.
 
         if (model.Profile is { } p)
@@ -172,6 +173,7 @@ public sealed class GalleryStore
             ShowQrCodeInShowcase = gallery.Settings.ShowQrCodeInShowcase,
             UiScalePercent = gallery.Settings.UiScalePercent,
             AnimationsEnabled = gallery.Settings.AnimationsEnabled,
+            AttractLoopEnabled = gallery.Settings.AttractLoopEnabled,
         },
         Profile = new ProfileFileModel
         {

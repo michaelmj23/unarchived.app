@@ -13,7 +13,6 @@ namespace Unarchived.App.Showcase;
 /// </summary>
 public sealed class MostLovedView : UserControl
 {
-    private readonly Exhibit _exhibit;
     private readonly MostLovedResult _result;
     private readonly SlideshowPlayer<Photo> _player;
     private readonly Color _accent;
@@ -24,10 +23,11 @@ public sealed class MostLovedView : UserControl
     private readonly System.Windows.Forms.Timer _auto = new() { Interval = 5000 };
     private readonly DetailsPanel _details;
 
-    public MostLovedView(GalleryService service, Exhibit exhibit, Color accent, Action backToStudio)
+    /// <param name="result">Most loved for one exhibit, or for all of them.</param>
+    /// <param name="exhibitNameOf">The exhibit name shown for each photo in the details panel.</param>
+    public MostLovedView(MostLovedResult result, Func<Photo, string> exhibitNameOf, Color accent, Action backToStudio)
     {
-        _exhibit = exhibit;
-        _result = service.GetMostLoved(exhibit);
+        _result = result;
         _player = new SlideshowPlayer<Photo>(_result.Photos);
         _accent = accent;
         Dock = DockStyle.Fill;
@@ -75,7 +75,7 @@ public sealed class MostLovedView : UserControl
         left.Controls.Add(_ranks);
         left.Controls.Add(controls);
 
-        _details = new DetailsPanel(exhibit.Name, _result) { Dock = DockStyle.Fill };
+        _details = new DetailsPanel(exhibitNameOf, _result) { Dock = DockStyle.Fill };
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 4 };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
@@ -120,6 +120,9 @@ public sealed class MostLovedView : UserControl
         }
         Disposed += (_, _) => _auto.Dispose();
     }
+
+    /// <summary>How many photos this Most loved steps through.</summary>
+    public int PhotoCount => _result.Photos.Count;
 
     public bool HandleKey(Keys key)
     {
@@ -255,13 +258,13 @@ public sealed class MostLovedView : UserControl
     /// <summary>The right-hand details card for the photo on screen.</summary>
     private sealed class DetailsPanel : RoundedPanel
     {
-        private readonly string _exhibitName;
+        private readonly Func<Photo, string> _exhibitNameOf;
         private readonly MostLovedResult _result;
         private readonly FlowLayoutPanel _stack;
 
-        public DetailsPanel(string exhibitName, MostLovedResult result)
+        public DetailsPanel(Func<Photo, string> exhibitNameOf, MostLovedResult result)
         {
-            _exhibitName = exhibitName;
+            _exhibitNameOf = exhibitNameOf;
             _result = result;
             Padding = new Padding(26, 24, 26, 24);
             _stack = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
@@ -292,7 +295,8 @@ public sealed class MostLovedView : UserControl
                     .WithRole(role);
 
             _stack.Controls.Add(Text(photo.Title, Fonts.Title, ThemeRole.Heading));
-            string sub = string.IsNullOrEmpty(photo.Caption) ? _exhibitName : $"{photo.Caption}  |  {_exhibitName}";
+            string exhibitName = _exhibitNameOf(photo);
+            string sub = string.IsNullOrEmpty(photo.Caption) ? exhibitName : $"{photo.Caption}  |  {exhibitName}";
             _stack.Controls.Add(Text(sub, role: ThemeRole.Muted, bottom: 16));
 
             _stack.Controls.Add(Text("Hearts", Fonts.Small, ThemeRole.Muted));

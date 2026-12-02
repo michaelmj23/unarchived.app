@@ -36,6 +36,12 @@ public sealed class AppSettings
     /// <summary>How large text and controls are drawn: one of <see cref="UiScales"/>. Default 100.</summary>
     public int UiScalePercent { get; internal set; } = DefaultUiScale;
 
+    /// <summary>
+    /// Exhibit mode: after two idle minutes, start a self-playing showcase of every exhibit (for a
+    /// laptop left at a booth). Default on.
+    /// </summary>
+    public bool AttractLoopEnabled { get; internal set; } = true;
+
     /// <summary>Smooth transitions throughout the app. Default on.</summary>
     public bool AnimationsEnabled { get; internal set; } = true;
 }

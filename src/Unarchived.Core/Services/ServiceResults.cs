@@ -46,14 +46,15 @@ public sealed record GalleryStats(int Exhibits, int Photos, int Hearts)
 
 /// <summary>Most loved: the top photos by hearts plus the total they are a share of.</summary>
 /// <param name="TotalHearts">All hearts across the exhibit's showable photos.</param>
-public sealed record MostLovedResult(IReadOnlyList<Photo> Photos, int TotalHearts)
+/// <param name="Scope">What the total covers, for <see cref="TotalText"/>: "this exhibit" or "all exhibits".</param>
+public sealed record MostLovedResult(IReadOnlyList<Photo> Photos, int TotalHearts, string Scope = "this exhibit")
 {
     public bool IsEmpty => Photos.Count == 0;
 
     public const string EmptyMessage = "No hearts yet. Share the showcase to collect some.";
 
     /// <summary>"42 hearts across this exhibit".</summary>
-    public string TotalText => $"{ExhibitSummary.Plural(TotalHearts, "heart")} across this exhibit";
+    public string TotalText => $"{ExhibitSummary.Plural(TotalHearts, "heart")} across {Scope}";
 
     /// <summary>The photo's share of all hearts, 0 to 100, rounded.</summary>
     public int SharePercent(Photo photo) =>

@@ -21,6 +21,7 @@ internal sealed class SettingsFileModel
     public bool ShowQrCodeInShowcase { get; set; }
     public int UiScalePercent { get; set; } = Models.AppSettings.DefaultUiScale;
     public bool AnimationsEnabled { get; set; } = true;
+    public bool AttractLoopEnabled { get; set; } = true;
 }
 
 internal sealed class ProfileFileModel

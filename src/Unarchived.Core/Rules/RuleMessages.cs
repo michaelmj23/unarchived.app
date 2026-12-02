@@ -62,6 +62,7 @@ public static class RuleMessages
     public const string PinNotSetUp = "Set up a PIN before switching to Exhibit mode.";
     public const string NoPhotosChosen = "Choose at least one photo to add.";
     public const string CropRegionInvalid = "Choose the part of the photo to use.";
+    public const string NothingToShowcase = "There is nothing to show yet. Add photos to an exhibit first.";
     public const string UiScaleInvalid = "UI scale must be 90%, 100%, 115% or 130%.";
 
     // Profile

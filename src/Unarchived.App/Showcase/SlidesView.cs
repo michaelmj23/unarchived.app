@@ -9,13 +9,16 @@ namespace Unarchived.App.Showcase;
 /// <summary>
 /// The Showcase slides: progress bar, "Exhibit | 4 / 12", the photo in a 4:3 frame, caption card,
 /// heart button (Exhibit mode with Visitor favorites on), previous/next arrows, and a filmstrip.
+/// Plays one exhibit or every exhibit ("Showcase everything"); colors, captions and hearts follow
+/// the exhibit of the photo on screen.
 /// </summary>
 public sealed class SlidesView : Control
 {
     private readonly GalleryService _service;
-    private readonly Exhibit _exhibit;
     private readonly SlideshowPlayer<Photo> _player;
-    private readonly ShowcaseColors _colors;
+    private readonly Func<Photo?, Exhibit?> _exhibitOf;
+    private readonly string? _title;
+    private readonly Dictionary<Exhibit, ShowcaseColors> _colors = [];
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 200 };
     private Rectangle _prev, _next, _heart, _close;
     private readonly List<Rectangle> _film = [];
@@ -23,14 +26,16 @@ public sealed class SlidesView : Control
     private string? _toast;
     private DateTime _toastUntil;
 
-    public SlidesView(GalleryService service, Exhibit exhibit, SlideshowPlayer<Photo> player, ShowcaseColors colors)
+    /// <param name="exhibitOf">The exhibit each photo belongs to.</param>
+    /// <param name="title">"All exhibits" for Showcase everything; null for a single exhibit.</param>
+    public SlidesView(GalleryService service, SlideshowPlayer<Photo> player, Func<Photo?, Exhibit?> exhibitOf, string? title = null)
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
             | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         _service = service;
-        _exhibit = exhibit;
         _player = player;
-        _colors = colors;
+        _exhibitOf = exhibitOf;
+        _title = title;
         TabStop = true;
         AccessibleRole = AccessibleRole.Graphic;
         _tick.Tick += (_, _) =>
@@ -49,7 +54,33 @@ public sealed class SlidesView : Control
 
     public event EventHandler? CloseRequested;
 
-    public bool HeartsAvailable => !_service.IsOwnerMode && _exhibit.VisitorFavorites;
+    public bool HeartsAvailable => !_service.IsOwnerMode && _exhibitOf(_player.Current)?.VisitorFavorites == true;
+
+    public SlideshowPlayer<Photo> Player => _player;
+
+    /// <summary>Shows "Playing by itself" with how to take over (the attract loop).</summary>
+    public bool AutoplayHint { get; set; }
+
+    /// <summary>The colors for a photo's exhibit (theme accent; ambient backdrop or theme background).</summary>
+    public ShowcaseColors ColorsFor(Photo? photo)
+    {
+        Exhibit? exhibit = _exhibitOf(photo);
+        if (exhibit is null)
+            return new ShowcaseColors(ExhibitTheme.Default, ambientBackdrop: false);
+        if (!_colors.TryGetValue(exhibit, out ShowcaseColors? colors))
+        {
+            colors = new ShowcaseColors(_service.ResolveTheme(exhibit), exhibit.AmbientBackdrop);
+            _colors[exhibit] = colors;
+        }
+        return colors;
+    }
+
+    /// <summary>Back to the first photo (the self-playing showcase loops).</summary>
+    public void Restart()
+    {
+        _player.Restart();
+        Changed();
+    }
 
     public void Next()
     {
@@ -101,7 +132,7 @@ public sealed class SlidesView : Control
     /// <summary>The background color changes with the photo when Ambient backdrop is on.</summary>
     public event EventHandler? BackgroundChanged;
 
-    public Color CurrentBackground => _colors.BackgroundFor(_player.Current);
+    public Color CurrentBackground => ColorsFor(_player.Current).BackgroundFor(_player.Current);
 
     private void UpdateAccessibleName()
     {
@@ -158,10 +189,12 @@ public sealed class SlidesView : Control
     {
         Graphics g = e.Graphics;
         Photo? photo = _player.Current;
-        Color bg = _colors.BackgroundFor(photo);
+        Exhibit? exhibit = _exhibitOf(photo);
+        ShowcaseColors colors = ColorsFor(photo);
+        Color bg = colors.BackgroundFor(photo);
         Color text = ShowcaseColors.TextOn(bg);
         Color muted = ShowcaseColors.MutedOn(bg);
-        Color accent = _colors.VisibleAccentOn(bg);
+        Color accent = colors.VisibleAccentOn(bg);
         g.Clear(bg);
         Drawing.Smooth(g);
         int u = Theming.UiScale.Px(this, 1);
@@ -179,12 +212,24 @@ public sealed class SlidesView : Control
         }
 
         // Header.
-        TextRenderer.DrawText(g, $"{_exhibit.Name}  |  {_player.PositionText}", Fonts.Body,
+        string header = _title is null
+            ? $"{exhibit?.Name}  |  {_player.PositionText}"
+            : $"{_title}  \u00B7  {exhibit?.Name}  |  {_player.PositionText}";
+        TextRenderer.DrawText(g, header, Fonts.Body,
             new Rectangle(margin, 32 * u, Width / 2, 26 * u), text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         _close = new Rectangle(Width - margin - 30 * u, 30 * u, 30 * u, 30 * u);
         TextRenderer.DrawText(g, "Esc to exit", Fonts.Small, new Rectangle(_close.X - 110 * u, _close.Y, 100 * u, _close.Height), muted,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
         RoundGlyph(g, _close, "✕", _hover == 4, text, bg);
+
+        if (AutoplayHint)
+        {
+            const string hint = "Playing by itself  ·  Press any key or click to take over";
+            Size size = TextRenderer.MeasureText(hint, Fonts.Small);
+            var pill = new Rectangle((Width - size.Width) / 2 - 14 * u, 30 * u, size.Width + 28 * u, size.Height + 10 * u);
+            Drawing.FillPill(g, pill, Palette.Mix(bg, text, 0.12));
+            Drawing.CenterText(g, hint, Fonts.Small, text, pill);
+        }
 
         // Photo.
         int filmHeight = 92 * u;
@@ -201,7 +246,7 @@ public sealed class SlidesView : Control
         RoundGlyph(g, _next, "›", _hover == 2, text, bg);
 
         // Caption card.
-        if (photo is not null && _exhibit.ShowCaptions)
+        if (photo is not null && exhibit?.ShowCaptions == true)
         {
             string caption = photo.GetCaptionText();
             Size titleSize = TextRenderer.MeasureText(photo.Title, Fonts.Label);

@@ -175,6 +175,9 @@ public sealed class GalleryService
         Change(() => Gallery.Settings.UiScalePercent = percent);
     }
 
+    /// <summary>A showcase display setting, so allowed in both modes (the screen offers it to the owner).</summary>
+    public void SetAttractLoopEnabled(bool on) => Change(() => Gallery.Settings.AttractLoopEnabled = on);
+
     /// <summary>Cosmetic, so allowed in both modes.</summary>
     public void SetAnimationsEnabled(bool on) => Change(() => Gallery.Settings.AnimationsEnabled = on);
 
@@ -541,6 +544,37 @@ public sealed class GalleryService
         if (!TryGetShowcaseBlocker(exhibit, out string? reason))
             throw new RuleViolationException(reason!);
         return new SlideshowPlayer<Photo>(exhibit.GetShowablePhotos(_probe));
+    }
+
+    /// <summary>
+    /// "Showcase everything": every showable photo of every exhibit visitors can see, exhibit by
+    /// exhibit in gallery order. Hidden exhibits (Exhibit mode) and missing photos are skipped.
+    /// </summary>
+    public SlideshowPlayer<Photo> StartShowcaseAll()
+    {
+        var photos = VisibleExhibits.SelectMany(e => e.GetShowablePhotos(_probe)).ToList();
+        if (photos.Count == 0)
+            throw new RuleViolationException(RuleMessages.NothingToShowcase);
+        return new SlideshowPlayer<Photo>(photos);
+    }
+
+    /// <summary>True when "Showcase everything" has at least one photo to show.</summary>
+    public bool CanShowcaseAll => VisibleExhibits.Any(e => e.GetShowablePhotos(_probe).Count > 0);
+
+    /// <summary>
+    /// Most loved for "Showcase everything": the top 5 by hearts across every exhibit visitors can
+    /// see. Same rules as <see cref="GetMostLoved"/>: no zero-heart or missing photos; ties keep
+    /// gallery order.
+    /// </summary>
+    public MostLovedResult GetMostLovedAll()
+    {
+        var showable = VisibleExhibits.SelectMany(e => e.GetShowablePhotos(_probe)).ToList();
+        var top = showable
+            .Where(p => p.Hearts.Count > 0)
+            .OrderByDescending(p => p.Hearts.Count)
+            .Take(MostLovedCount)
+            .ToList();
+        return new MostLovedResult(top, PhotoStats.TotalHearts(showable), "all exhibits");
     }
 
     /// <summary>
