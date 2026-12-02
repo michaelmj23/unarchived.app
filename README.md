@@ -16,7 +16,7 @@ then show them full screen to visitors, who can heart their favourite photos.
 | `tests/Unarchived.Core.Tests` | xUnit tests for the rules layer (checklist section 3.6). |
 | `tests/Unarchived.App.UiChecks` | Scripted run of the manual checklist (section 7) against the real windows. |
 | `tools/Unarchived.SaveFileTool` | Decrypts `gallery.dat` to JSON and back, for the "edit the save file" check. |
-| `docs` | Pitch, wireframes, builder checklist, and the [manual test report](docs/Manual-Test-Report.md). |
+| `docs` | Pitch, wireframes, builder checklist, the [manual test report](docs/Manual-Test-Report.md), the [OOP map](docs/OOP-Map.md) (where each OOP concept lives, for the defense) and the [release steps](docs/Release-Steps.md). |
 
 ## Build and test
 
@@ -51,8 +51,8 @@ Testers who won't touch the code can use a single self-contained `Unarchived.exe
 dotnet publish src/Unarchived.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist/Unarchived-win-x64
 ```
 
-The `dist` folder is not committed. Share `Unarchived.exe` (or a zip of it) by drive link or a
-GitHub release. Because the file isn't code-signed, Windows SmartScreen will warn on first run:
+The `dist` folder is not committed. Share the zip as a GitHub release; step-by-step instructions
+and a description template are in [docs/Release-Steps.md](docs/Release-Steps.md). Because the file isn't code-signed, Windows SmartScreen will warn on first run:
 click **More info**, then **Run anyway**.
 
 ## Decisions where the docs disagree
