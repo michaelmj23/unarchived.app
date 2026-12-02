@@ -60,5 +60,8 @@ public sealed record MostLovedResult(IReadOnlyList<Photo> Photos, int TotalHeart
         TotalHearts == 0 ? 0 : (int)Math.Round(photo.Hearts.Count * 100.0 / TotalHearts, MidpointRounding.AwayFromZero);
 }
 
+/// <summary>One of the most-hearted photos across all exhibits, with the exhibit it is in.</summary>
+public sealed record BestWorkItem(Photo Photo, Exhibit Exhibit);
+
 /// <summary>What happened when a visitor hearted a photo.</summary>
 public sealed record HeartResult(int NewCount, TimeSpan Cooldown);

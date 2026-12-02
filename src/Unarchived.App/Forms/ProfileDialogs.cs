@@ -1,11 +1,16 @@
 using Unarchived.App.Controls;
+using Unarchived.App.Imaging;
+using Unarchived.App.Theming;
 using Unarchived.Core.Rules;
 using Unarchived.Core.Security;
 using Unarchived.Core.Services;
 
 namespace Unarchived.App.Forms;
 
-/// <summary>Edit profile: name and specialties. Each saves through the service with its own error line.</summary>
+/// <summary>
+/// Edit profile: photo (choose and crop, or remove), name and specialties. The photo saves as soon
+/// as it is cropped; name and specialties save on Save, each with its own error line.
+/// </summary>
 public sealed class EditProfileDialog : DialogForm
 {
     private readonly GalleryService _service;
@@ -13,12 +18,28 @@ public sealed class EditProfileDialog : DialogForm
     private readonly TextBox _specialties = CreateTextBox(200);
     private readonly Label _nameError;
     private readonly Label _specialtiesError;
+    private readonly AvatarCircle _avatar = new() { Size = new Size(96, 96), Margin = new Padding(0, 0, 18, 0) };
+    private readonly PillButton _removePhoto = new() { Text = "Remove photo", Style = PillStyle.Secondary, Margin = new Padding(0, 8, 0, 0) };
 
     public EditProfileDialog(GalleryService service)
         : base("Edit profile")
     {
         _service = service;
         AddHeading("Edit profile");
+
+        // Photo: choose and crop (moved here from the Profile page).
+        var changePhoto = new PillButton { Text = "Change photo...", Style = PillStyle.Primary, Margin = Padding.Empty };
+        changePhoto.FitToText(150);
+        changePhoto.Click += (_, _) => ChangePhoto();
+        _removePhoto.FitToText(150);
+        _removePhoto.Click += (_, _) => RemovePhoto();
+        var photoButtons = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Margin = new Padding(0, 14, 0, 0) };
+        photoButtons.Controls.AddRange([changePhoto, _removePhoto]);
+        var photoRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 12) };
+        photoRow.Controls.AddRange([_avatar, photoButtons]);
+        AddRow(photoRow);
+        ShowAvatar();
+
         _name.Text = service.Gallery.Profile.Name;
         _specialties.Text = string.Join(", ", service.Gallery.Profile.Specialties);
         _nameError = AddField("Name", _name);
@@ -30,6 +51,51 @@ public sealed class EditProfileDialog : DialogForm
         AddButtons(cancel, save);
         AcceptButton = save;
         CancelButton = cancel;
+    }
+
+    private void ShowAvatar()
+    {
+        var profile = _service.Gallery.Profile;
+        _avatar.SetAvatar(profile.IsSaved ? profile.Initials : (profile.Name.Length > 0 ? profile.Name[..1].ToUpperInvariant() : "?"), profile.AvatarPath);
+        _removePhoto.Visible = profile.AvatarPath is not null;
+    }
+
+    /// <summary>Pick a JPG or PNG, crop it in a circle, and use just that part.</summary>
+    private void ChangePhoto()
+    {
+        string? path = PhotoFlows.PickPhotos(this, multiple: false, "Choose a profile photo").FirstOrDefault();
+        if (path is null)
+            return;
+        if (!PhotoRules.IsSupportedImage(path))
+        {
+            MessageDialog.Show(this, RuleMessages.UnsupportedImage);
+            return;
+        }
+
+        Image? photo = ImageCache.Get(path, ImageCache.Display);
+        if (photo is null)
+        {
+            MessageDialog.Show(this, $"'{PhotoRules.GetFileName(path)}' isn't a readable photo.");
+            return;
+        }
+
+        using var crop = new CropDialog(photo);
+        if (crop.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        string? old = _service.Gallery.Profile.AvatarPath;
+        if (UiErrors.Run(this, () => _service.SetAvatarCropped(path, crop.CropRegion), "Changing the profile photo"))
+        {
+            ImageCache.Forget(old);
+            ImageCache.Forget(path);
+            ShowAvatar();
+        }
+    }
+
+    private void RemovePhoto()
+    {
+        if (UiErrors.Run(this, _service.ClearAvatar, "Removing the profile photo"))
+            ShowAvatar();
     }
 
     private void Submit()

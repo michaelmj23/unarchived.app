@@ -315,7 +315,7 @@ static class UiCheck
             Pump();
             var profile = Page<ProfilePage>(main, PageKind.Profile);
             bool profileOk = Get<TextBox>(profile, "_bio").ReadOnly && Get<TextBox>(profile, "_email").ReadOnly
-                && !Get<PillButton>(profile, "_edit").Visible && !Get<LinkLabel>(profile, "_changePhoto").Visible;
+                && !Get<PillButton>(profile, "_edit").Visible;
             main.Navigate(PageKind.Settings);
             Pump();
             var settings = Page<SettingsPage>(main, PageKind.Settings);
@@ -931,6 +931,44 @@ static class UiCheck
             main.Close();
             main = f.NewMain();
             return off;
+        });
+
+        // ---------- Changes list (Phase 9): Best work, photo in Edit profile, cropping ----------
+
+        Check("Profile shows Best work: the most-hearted photos across all exhibits, and a tile opens the viewer", () =>
+        {
+            main.Navigate(PageKind.Profile);
+            Pump();
+            var profile = Page<ProfilePage>(main, PageKind.Profile);
+            var grid = Get<BestWorkGrid>(profile, "_bestWork");
+            var items = Get<IReadOnlyList<BestWorkItem>>(profile, "_bestItems");
+            bool ordered = items.Count > 0 && items.Zip(items.Skip(1)).All(pair => pair.First.Photo.Hearts.Count >= pair.Second.Photo.Hearts.Count)
+                && items.Count == f.S.GetBestWork().Count && grid.Visible && !Get<Label>(profile, "_bestEmpty").Visible;
+            Expect("Photo viewer", d => d.Close());
+            Call(profile, "OpenBestWork", 0);
+            return ordered && DialogLog.Any(l => l.Contains("Photo viewer"));
+        });
+
+        Check("Change photo is in Edit profile (not on the Profile page); cropping saves just the chosen square", () =>
+        {
+            var profile = Page<ProfilePage>(main, PageKind.Profile);
+            bool notOnPage = !AllText(profile).Contains("Change photo");
+            string photo = f.Image("portrait-crop.png", 800, 600);
+            using var dialog = new EditProfileDialog(f.S);
+            Show(dialog);
+            bool inDialog = AllText(dialog).Contains("Change photo");
+            using var crop = new CropDialog(Image.FromFile(photo));
+            Show(crop);
+            RectangleF region = crop.CropRegion;
+            bool square = Math.Abs(region.Width * 800 - region.Height * 600) < 1 && Math.Abs(region.Height - 1f) < 0.001f;
+            f.S.SetAvatarCropped(photo, region);
+            Pump();
+            string? avatar = f.S.Gallery.Profile.AvatarPath;
+            bool saved = avatar is not null && avatar.StartsWith(f.Paths.ProfileFolder) && File.Exists(avatar) && File.Exists(photo);
+            using var again = new EditProfileDialog(f.S);
+            Show(again);
+            bool removable = Get<PillButton>(again, "_removePhoto").Visible;
+            return notOnPage && inDialog && square && saved && removable;
         });
 
         main.Close();

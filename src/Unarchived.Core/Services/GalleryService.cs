@@ -23,6 +23,9 @@ public sealed class GalleryService
     /// <summary>How many photos Most loved shows.</summary>
     public const int MostLovedCount = 5;
 
+    /// <summary>How many photos the Profile's Best work section shows.</summary>
+    public const int BestWorkCount = 10;
+
     private readonly GalleryStore _store;
     private readonly PhotoStore _photos;
     private readonly AvatarStore _avatars;
@@ -404,6 +407,13 @@ public sealed class GalleryService
 
     public void ClearAvatar() => OwnerChange(() => Gallery.Profile.AvatarPath = null);
 
+    /// <summary>
+    /// Uses just part of a photo as the avatar (Edit profile → Change photo → crop). The region is
+    /// in fractions of the photo's width and height. The original file is never changed.
+    /// </summary>
+    public void SetAvatarCropped(string? sourcePath, System.Drawing.RectangleF region) => OwnerChange(() =>
+        Gallery.Profile.AvatarPath = _avatars.SaveCropped(sourcePath!, region, Gallery.Profile.AvatarPath));
+
     /// <summary>The Profile page's Done button: the name must be filled in.</summary>
     public void CompleteProfile() => OwnerChange(() => Gallery.Profile.MarkSaved());
 
@@ -551,6 +561,19 @@ public sealed class GalleryService
             .ToList();
         return new MostLovedResult(top, PhotoStats.TotalHearts(showable));
     }
+
+    /// <summary>
+    /// Best work: the most-hearted photos across every exhibit visitors can see, highest first, up to
+    /// <paramref name="count"/>. Photos with no hearts and missing files are left out; ties keep
+    /// exhibit order, then photo order. In Exhibit mode hidden exhibits are left out too.
+    /// </summary>
+    public IReadOnlyList<BestWorkItem> GetBestWork(int count = BestWorkCount) =>
+        VisibleExhibits
+            .SelectMany(e => e.GetShowablePhotos(_probe).Select(p => new BestWorkItem(p, e)))
+            .Where(item => item.Photo.Hearts.Count > 0)
+            .OrderByDescending(item => item.Photo.Hearts.Count) // stable, so ties keep gallery order
+            .Take(count)
+            .ToList();
 
     /// <summary>The exhibit a photo belongs to, or null.</summary>
     public Exhibit? FindExhibitOf(Photo photo) => Gallery.Exhibits.FirstOrDefault(e => e.Photos.Contains(photo));

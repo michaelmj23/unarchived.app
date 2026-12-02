@@ -7,7 +7,7 @@ Checklist section 7 ("Manual checks"), run on 2026-11-29 against commit after Ph
 - **UI**: a scripted run of the real windows (`tests/Unarchived.App.UiChecks`). It opens the actual
   forms off-screen, types into their fields, clicks their buttons, answers dialogs by clicking the
   button a person would, and checks what the screen and the save files show afterwards.
-  Result: **56 / 56 passed** (50 from the checklist, 6 from the December changes list).
+  Result: **58 / 58 passed** (50 from the checklist, 8 from the December changes list).
 - **Unit**: covered by the automated rule tests (`tests/Unarchived.Core.Tests`, **306 passed**).
 - **App**: the real `Unarchived.exe` was launched and its windows read.
 - **Render**: every screen was rendered in light and dark mode, in Owner and Exhibit mode, with
@@ -76,7 +76,9 @@ and fill the row edge to edge; the Exhibit-mode Home strip shows only the name, 
 QR code, and Scan QR opens it full screen; the Exhibit-mode Profile shows About and contact as
 plain text; Settings replaces the sidebar dark mode switch and holds Appearance, Showcase,
 Security and the version (visitors see only Appearance and the version); changing the UI scale is
-saved and rebuilds the window at the new size; the animations switch is saved.
+saved and rebuilds the window at the new size; the animations switch is saved; Profile shows Best
+work (most-hearted photos across all exhibits) and a tile opens the viewer; Change photo is in Edit
+profile and cropping saves only the chosen square, leaving the original untouched.
 
 Extra checks in the scripted run: rename to a blank or duplicate name shows the rule message;
 the Showcase goes photos → contact card → Most loved; Most loved shows its empty message;

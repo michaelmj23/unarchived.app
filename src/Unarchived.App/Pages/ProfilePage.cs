@@ -10,7 +10,8 @@ namespace Unarchived.App.Pages;
 
 /// <summary>
 /// Profile, top to bottom: a wide card with the avatar, name, specialties and calculated stats;
-/// then About and the contact card beside the QR code. (Showcase options and Security are in Settings.)
+/// About and the contact card beside the QR code; then "Best work", the most-hearted photos across
+/// all exhibits. (The photo is changed in Edit profile; Showcase options and Security are in Settings.)
 /// Owner mode edits (each field saves when you leave it). Exhibit mode is read-only and shows the
 /// About and contact details as plain text, plus a "Scan QR" button.
 /// </summary>
@@ -23,7 +24,6 @@ public sealed class ProfilePage : PageBase
 
     // Header card
     private readonly AvatarCircle _avatar = new() { Size = new Size(128, 128), Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 28, 0) };
-    private readonly LinkLabel _changePhoto = new() { Text = "Change photo", AutoSize = true, Margin = new Padding(16, 11, 0, 0) };
     private readonly Label _name = new() { AutoSize = true, Font = Fonts.Display, Margin = new Padding(0, 0, 0, 2) };
     private readonly Label _tagline = new() { AutoSize = true, Font = Fonts.Section, Margin = new Padding(2, 0, 0, 10) };
     private readonly FlowLayoutPanel _chips = new() { AutoSize = true, WrapContents = true, Margin = new Padding(0, 0, 0, 12) };
@@ -52,6 +52,11 @@ public sealed class ProfilePage : PageBase
     private readonly PillButton _saveQr = new() { Text = "Save as image", Style = PillStyle.Secondary, Width = 200, Anchor = AnchorStyles.None, Margin = new Padding(0, 8, 0, 0) };
     private readonly PillButton _scanQr = new() { Text = "Scan QR", Style = PillStyle.Primary, Width = 200, Height = 44, Anchor = AnchorStyles.None };
 
+    // Best work
+    private readonly BestWorkGrid _bestWork = new() { Dock = DockStyle.Top, Margin = Padding.Empty };
+    private readonly Label _bestEmpty = new() { Text = "No hearts yet. Photos visitors heart in the Showcase will show up here.", AutoSize = true, Margin = new Padding(0, 4, 0, 6) };
+    private IReadOnlyList<BestWorkItem> _bestItems = [];
+
     private readonly PillButton _done = new() { Text = "Done", Style = PillStyle.Primary, Height = 40 };
     private bool _loading;
 
@@ -68,9 +73,8 @@ public sealed class ProfilePage : PageBase
         // ---- Header card: avatar | name, tagline, specialties, Edit profile | stats ----
         _edit.FitToText(150);
         _edit.Click += (_, _) => EditProfile();
-        _changePhoto.LinkClicked += (_, _) => ChangePhoto();
         var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        actions.Controls.AddRange([_edit, _changePhoto]);
+        actions.Controls.AddRange([_edit]);
         var identity = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Anchor = AnchorStyles.Left, Margin = Padding.Empty };
         identity.Controls.AddRange([_name, _tagline, _chips, actions]);
         _tagline.WithRole(ThemeRole.Muted);
@@ -129,6 +133,25 @@ public sealed class ProfilePage : PageBase
         middle.Controls.Add(aboutCard, 0, 0);
         middle.Controls.Add(qrCard, 1, 0);
 
+        // ---- Best work ----
+        var best = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, Margin = Padding.Empty };
+        best.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        foreach (Control c in new Control[]
+        {
+            new Label { Text = "Best work", AutoSize = true, Font = Fonts.Section, Margin = new Padding(0, 0, 0, 2) },
+            new Label { Text = "The most-hearted photos across all exhibits.", AutoSize = true, Margin = new Padding(0, 0, 0, 14) }.WithRole(ThemeRole.Muted),
+            _bestEmpty,
+            _bestWork,
+        })
+        {
+            best.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            best.Controls.Add(c);
+        }
+        _bestEmpty.WithRole(ThemeRole.Muted);
+        _bestWork.ItemOpened += (_, index) => OpenBestWork(index);
+        var bestCard = new CardPanel(best, new Padding(24, 20, 24, 22)) { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, CardGap) };
+        best.SizeChanged += (_, _) => _bestWork.Width = best.ClientSize.Width;
+
         _done.FitToText(130);
         _done.Anchor = AnchorStyles.Right;
         _done.Click += (_, _) => Done();
@@ -136,7 +159,7 @@ public sealed class ProfilePage : PageBase
         // ---- Page: everything stacks top to bottom and the page scrolls ----
         var root = new TableLayoutPanel { ColumnCount = 1, Dock = DockStyle.Top, AutoSize = true, Margin = Padding.Empty };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        foreach (Control c in new Control[] { _banner, headerCard, middle, _done })
+        foreach (Control c in new Control[] { _banner, headerCard, middle, bestCard, _done })
         {
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.Controls.Add(c);
@@ -222,6 +245,11 @@ public sealed class ProfilePage : PageBase
         foreach (string s in profile.Specialties)
             _chips.Controls.Add(new TagLabel(s, filled: true) { Margin = new Padding(0, 0, 6, 6) });
 
+        _bestItems = Service.GetBestWork();
+        _bestWork.SetItems(_bestItems);
+        _bestWork.Visible = _bestItems.Count > 0;
+        _bestEmpty.Visible = _bestItems.Count == 0;
+
         GalleryStats stats = Service.GetStats();
         _exhibits.Value = stats.Exhibits;
         _photos.Value = stats.Photos;
@@ -248,7 +276,6 @@ public sealed class ProfilePage : PageBase
 
         // Exhibit mode is view-only: no Edit profile, Change photo or Done.
         _edit.Visible = owner;
-        _changePhoto.Visible = owner;
         _done.Visible = owner;
         _generateQr.Visible = owner;
         _saveQr.Visible = owner;
@@ -321,14 +348,12 @@ public sealed class ProfilePage : PageBase
             dialog.ShowDialog(FindForm());
     }
 
-    private void ChangePhoto()
+    /// <summary>Opens the full-screen viewer over the Best work photos, starting at the one clicked.</summary>
+    private void OpenBestWork(int index)
     {
-        string? path = PhotoFlows.PickPhotos(FindForm()!, multiple: false, "Choose a profile photo").FirstOrDefault();
-        if (path is null)
-            return;
-        string? old = Service.Gallery.Profile.AvatarPath;
-        if (UiErrors.Run(FindForm(), () => Service.SetAvatar(path), "Changing the profile photo"))
-            ImageCache.Forget(old);
+        var photos = _bestItems.Select(i => i.Photo).ToList();
+        using var viewer = new PhotoViewerForm("Best work", photos, index, Service.IsMissing);
+        viewer.ShowDialog(FindForm());
     }
 
     private void GenerateQr()
