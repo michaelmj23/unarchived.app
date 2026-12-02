@@ -315,8 +315,12 @@ static class UiCheck
             Pump();
             var profile = Page<ProfilePage>(main, PageKind.Profile);
             bool profileOk = Get<TextBox>(profile, "_bio").ReadOnly && Get<TextBox>(profile, "_email").ReadOnly
-                && !Get<PillButton>(profile, "_edit").Visible && !Get<TableLayoutPanel>(profile, "_toggles").Visible
-                && !Get<FlowLayoutPanel>(profile, "_security").Visible && !Get<LinkLabel>(profile, "_changePhoto").Visible;
+                && !Get<PillButton>(profile, "_edit").Visible && !Get<LinkLabel>(profile, "_changePhoto").Visible;
+            main.Navigate(PageKind.Settings);
+            Pump();
+            var settings = Page<SettingsPage>(main, PageKind.Settings);
+            profileOk &= !Get<CardPanel>(settings, "_showcaseCard").Visible && !Get<CardPanel>(settings, "_securityCard").Visible
+                && !Get<PillButton>(settings, "_openFolder").Visible && Get<ToggleSwitch>(settings, "_darkMode").Visible;
             bool viewOnly = Get<TagLabel>(main, "_viewOnly").Visible && main.Text == "Unarchived - Exhibit";
             var s = f.Restart();
             main.Close();
@@ -325,9 +329,11 @@ static class UiCheck
             return homeOk && noEditor && profileOk && viewOnly && s.IsOwnerMode;
         });
 
-        Check("Dark mode off survives a restart and every screen recolors", () =>
+        Check("Dark mode (Settings) off survives a restart and every screen recolors", () =>
         {
-            var toggle = Get<ToggleSwitch>(main, "_darkMode");
+            main.Navigate(PageKind.Settings);
+            Pump();
+            var toggle = Get<ToggleSwitch>(Page<SettingsPage>(main, PageKind.Settings), "_darkMode");
             toggle.Checked = false;
             Pump();
             bool light = !ThemeManager.Current.IsDark && main.BackColor == Palette.Light.Background;
@@ -872,6 +878,59 @@ static class UiCheck
             Pump();
             bool ownerBoxes = Get<TextBox>(profile, "_email").Visible && !Get<Label>(profile, "_emailView").Visible && !Get<PillButton>(profile, "_scanQr").Visible;
             return noBoxes && text && scan && ownerBoxes;
+        });
+
+        // ---------- Changes list (Phase 8): Settings ----------
+
+        Check("Settings replaces the sidebar dark mode switch; it shows Appearance, Showcase, Security and the version", () =>
+        {
+            Panel sidebar = main.Controls.OfType<Panel>().First(p => p.Dock == DockStyle.Left && p.Width > 100);
+            bool noSidebarSwitch = !Descendants(sidebar).OfType<ToggleSwitch>().Any()
+                && Descendants(sidebar).OfType<NavItem>().Any(n => n.Text == "Settings");
+            main.Navigate(PageKind.Settings);
+            Pump();
+            var settings = Page<SettingsPage>(main, PageKind.Settings);
+            string text = AllText(settings);
+            bool sections = text.Contains("Appearance") && text.Contains("UI scale") && text.Contains("Animations")
+                && Get<CardPanel>(settings, "_showcaseCard").Visible && Get<CardPanel>(settings, "_securityCard").Visible;
+            bool version = text.Contains("Version " + AppInfo.Version);
+            bool notOnProfile = !AllText(Page<ProfilePage>(main, PageKind.Profile)).Contains("Change PIN");
+            return noSidebarSwitch && sections && version && notOnProfile && main.CurrentPage == PageKind.Settings;
+        });
+
+        Check("Changing the UI scale saves it and rebuilds the window at the new size", () =>
+        {
+            main.Navigate(PageKind.Settings);
+            Pump();
+            var settings = Page<SettingsPage>(main, PageKind.Settings);
+            int sidebarBefore = Descendants(main).OfType<NavItem>().First().Height;
+            Get<SegmentedControl>(settings, "_uiScale").RequestSelection(3); // 130%
+            Pump(300);
+            bool restarted = main.RestartRequested && !main.Visible && Math.Abs(UiScale.Factor - 1.3f) < 0.01f;
+            bool saved = f.Restart().Gallery.Settings.UiScalePercent == 130;
+            var bigger = new MainForm(f.S, showWelcome: false, startPage: PageKind.Settings);
+            Show(bigger);
+            bool onSettings = bigger.CurrentPage == PageKind.Settings;
+            bool scaled = Descendants(bigger).OfType<NavItem>().First().Height >= sidebarBefore * 1.25;
+            f.S.SetUiScale(100);
+            Pump(300);
+            bigger.Close();
+            UiScale.Set(100);
+            main = f.NewMain();
+            return restarted && saved && onSettings && scaled;
+        });
+
+        Check("Animations switch is saved", () =>
+        {
+            main.Navigate(PageKind.Settings);
+            Pump();
+            Get<ToggleSwitch>(Page<SettingsPage>(main, PageKind.Settings), "_animations").Checked = false;
+            Pump();
+            bool off = !f.Restart().Gallery.Settings.AnimationsEnabled;
+            f.S.SetAnimationsEnabled(true);
+            main.Close();
+            main = f.NewMain();
+            return off;
         });
 
         main.Close();

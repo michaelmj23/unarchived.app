@@ -1,4 +1,5 @@
 using Unarchived.App.Forms;
+using Unarchived.App.Pages;
 using Unarchived.App.Theming;
 using Unarchived.Core.Services;
 using Unarchived.Core.Storage;
@@ -25,6 +26,7 @@ internal static class Program
         }
 
         AppPaths paths = ResolvePaths();
+        AppInfo.DataRoot = paths.Root;
         UiErrors.Log = new ErrorLog(paths.ErrorLogsFolder);
 
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -49,6 +51,7 @@ internal static class Program
 
         GalleryService service = startup.Service;
         ThemeManager.SetDarkMode(service.Gallery.Settings.DarkMode);
+        UiScale.Set(service.Gallery.Settings.UiScalePercent);
 
         if (startup.Load.BackupPath is string backup)
         {
@@ -68,7 +71,17 @@ internal static class Program
                 return;
         }
 
-        Application.Run(new MainForm(service, showWelcome: true));
+        // Changing the UI scale closes the main window so it can be rebuilt at the new size;
+        // reopen it on the Settings page.
+        PageKind? startPage = null;
+        while (true)
+        {
+            var main = new MainForm(service, showWelcome: startPage is null, startPage);
+            Application.Run(main);
+            if (!main.RestartRequested)
+                break;
+            startPage = PageKind.Settings;
+        }
     }
 
     private static AppPaths ResolvePaths()

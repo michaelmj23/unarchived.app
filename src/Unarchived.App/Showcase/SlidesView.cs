@@ -164,7 +164,7 @@ public sealed class SlidesView : Control
         Color accent = _colors.VisibleAccentOn(bg);
         g.Clear(bg);
         Drawing.Smooth(g);
-        int u = LogicalToDeviceUnits(1);
+        int u = Theming.UiScale.Px(this, 1);
         int margin = 48 * u;
 
         // Progress bar: one segment per photo, up to the current one highlighted.
@@ -265,7 +265,7 @@ public sealed class SlidesView : Control
     private void DrawFilmstrip(Graphics g, Rectangle area, Color accent, Color bg)
     {
         _film.Clear();
-        int u = LogicalToDeviceUnits(1);
+        int u = Theming.UiScale.Px(this, 1);
         int h = area.Height - 12 * u;
         int w = h * 4 / 3;
         int gap = 12 * u;

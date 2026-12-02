@@ -3,7 +3,7 @@ using Unarchived.App.Theming;
 namespace Unarchived.App.Controls;
 
 /// <summary>A small outlined pill label, such as "View only" or a specialty chip.</summary>
-public class TagLabel : Control, IThemedControl
+public class TagLabel : Control, IThemedControl, Theming.IAutoFit
 {
     public TagLabel(string text, bool filled = false)
     {
@@ -17,6 +17,8 @@ public class TagLabel : Control, IThemedControl
 
     /// <summary>Filled chips use the selection color (like tags and specialties); outlined ones are neutral.</summary>
     public bool Filled { get; set; }
+
+    public void Refit() => FitToText();
 
     public void FitToText()
     {

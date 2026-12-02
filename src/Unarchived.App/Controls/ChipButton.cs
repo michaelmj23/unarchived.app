@@ -6,7 +6,7 @@ namespace Unarchived.App.Controls;
 /// A selectable chip (theme chips, "+ New theme", "+ tag", removable tag chips). Uses Button
 /// underneath for keyboard and accessibility.
 /// </summary>
-public class ChipButton : Button, IThemedControl
+public class ChipButton : Button, IThemedControl, Theming.IAutoFit
 {
     private bool _selected;
     private bool _hover;
@@ -43,6 +43,8 @@ public class ChipButton : Button, IThemedControl
 
     /// <summary>The color for the selected outline and fill tint; defaults to the palette accent.</summary>
     public Color? AccentOverride { get; set; }
+
+    public void Refit() => FitToText();
 
     public void FitToText()
     {

@@ -61,7 +61,7 @@ public sealed class QrFullscreenForm : Form
         g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor; // keep the modules crisp
         g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
 
-        int u = LogicalToDeviceUnits(1);
+        int u = Theming.UiScale.Px(this, 1);
         Color dark = Color.FromArgb(30, 31, 34);
         Color muted = Color.FromArgb(110, 110, 116);
 

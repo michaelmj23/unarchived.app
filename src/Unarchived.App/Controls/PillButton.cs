@@ -16,7 +16,7 @@ public enum PillStyle
 }
 
 /// <summary>A rounded pill button. Keeps the normal Button behavior (keyboard, AcceptButton, accessibility).</summary>
-public class PillButton : Button, IThemedControl
+public class PillButton : Button, IThemedControl, Theming.IAutoFit
 {
     private bool _hover;
     private bool _pressed;
@@ -60,8 +60,18 @@ public class PillButton : Button, IThemedControl
     }
 
     /// <summary>Sizes the button to fit its text plus padding.</summary>
+    private int? _fitMinWidth;
+
+    /// <summary>Re-fits to the text after the window was scaled (only if it was fitted before).</summary>
+    public void Refit()
+    {
+        if (_fitMinWidth is int min)
+            FitToText(min);
+    }
+
     public void FitToText(int minWidth = 0)
     {
+        _fitMinWidth = minWidth;
         Size text = TextRenderer.MeasureText(Text, Font);
         Width = Math.Max(Drawing.Scale(this, minWidth), text.Width + Padding.Horizontal + Drawing.Scale(this, 8));
     }

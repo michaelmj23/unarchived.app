@@ -62,5 +62,5 @@ internal static class Drawing
     }
 
     /// <summary>Scales a design size (at 96 DPI) to the control's current DPI.</summary>
-    public static int Scale(Control c, int value) => c.LogicalToDeviceUnits(value);
+    public static int Scale(Control c, int value) => Theming.UiScale.Px(c, value);
 }

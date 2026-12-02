@@ -9,6 +9,7 @@ public enum PageKind
     Home,
     Showcase,
     Profile,
+    Settings,
 }
 
 /// <summary>Base for content pages. Pages read through the service and change data only through it.</summary>

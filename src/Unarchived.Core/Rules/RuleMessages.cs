@@ -61,6 +61,7 @@ public static class RuleMessages
     public const string PhotoNotInGallery = "That photo is no longer in the gallery.";
     public const string PinNotSetUp = "Set up a PIN before switching to Exhibit mode.";
     public const string NoPhotosChosen = "Choose at least one photo to add.";
+    public const string UiScaleInvalid = "UI scale must be 90%, 100%, 115% or 130%.";
 
     // Profile
     public const string ProfileNameRequired = "Enter your name.";

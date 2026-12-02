@@ -27,4 +27,15 @@ public sealed class AppSettings
 
     /// <summary>Show the QR code on the contact card. Default off.</summary>
     public bool ShowQrCodeInShowcase { get; internal set; }
+
+    /// <summary>The UI scale choices offered in Settings, as percentages.</summary>
+    public static IReadOnlyList<int> UiScales { get; } = [90, 100, 115, 130];
+
+    public const int DefaultUiScale = 100;
+
+    /// <summary>How large text and controls are drawn: one of <see cref="UiScales"/>. Default 100.</summary>
+    public int UiScalePercent { get; internal set; } = DefaultUiScale;
+
+    /// <summary>Smooth transitions throughout the app. Default on.</summary>
+    public bool AnimationsEnabled { get; internal set; } = true;
 }

@@ -8,8 +8,8 @@ using Unarchived.Core.Services;
 namespace Unarchived.App.Forms;
 
 /// <summary>
-/// The main window: a sidebar (mode switch, navigation, save status, dark mode) and a content area
-/// that shows one page at a time.
+/// The main window: a sidebar (mode switch, navigation, save status, Settings) and a content area
+/// that shows one page at a time. Changing the UI scale rebuilds the window (see <see cref="RestartRequested"/>).
 /// </summary>
 public sealed class MainForm : ThemedForm, INavigator
 {
@@ -22,12 +22,11 @@ public sealed class MainForm : ThemedForm, INavigator
     private readonly Dictionary<PageKind, NavItem> _nav = [];
     private readonly Dictionary<PageKind, PageBase> _pages = [];
     private readonly Label _saveStatus;
-    private readonly ToggleSwitch _darkMode;
     private readonly System.Windows.Forms.Timer _saveTimer = new() { Interval = 900 };
     private PageKind _current;
     private Exhibit? _lastShowcased;
 
-    public MainForm(GalleryService service, bool showWelcome)
+    public MainForm(GalleryService service, bool showWelcome, PageKind? startPage = null)
     {
         _service = service;
         MinimumSize = new Size(1000, 680);
@@ -80,15 +79,11 @@ public sealed class MainForm : ThemedForm, INavigator
         Row(_saveStatus);
         Row(new Panel { Height = 1, Dock = DockStyle.Top, Margin = new Padding(0, 0, 0, 12) }.WithRole(ThemeRole.Divider));
 
-        var darkRow = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
-        darkRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        darkRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        darkRow.Controls.Add(new Label { Text = "☾  Dark mode", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(2, 0, 0, 0) }, 0, 0);
-        _darkMode = new ToggleSwitch { Text = "Dark mode", Anchor = AnchorStyles.Right, Margin = Padding.Empty, Checked = service.Gallery.Settings.DarkMode };
-        _darkMode.CheckedChanged += OnDarkModeToggled;
-        darkRow.Controls.Add(_darkMode, 1, 0);
-        Row(darkRow);
-        Row(new Label { Text = "Saved for all screens", AutoSize = true, Font = Fonts.Small, Margin = new Padding(2, 6, 0, 0) }.WithRole(ThemeRole.Muted));
+        // Settings replaces the old dark mode switch at the bottom of the sidebar.
+        var settings = new NavItem("\uE713", "Settings", new Font("Segoe MDL2 Assets", 9f * UiScale.Factor)) { Dock = DockStyle.Top, Margin = Padding.Empty };
+        settings.Click += (_, _) => Navigate(PageKind.Settings);
+        _nav[PageKind.Settings] = settings;
+        Row(settings);
 
         // Dock order: the fill panel must be added first so the left panels take their space.
         Controls.Add(_content);
@@ -110,8 +105,15 @@ public sealed class MainForm : ThemedForm, INavigator
             _saveTimer.Dispose();
         };
 
+        // Scale the window to the UI scale before any page is added (pages scale themselves as they're built).
+        ApplyUiScale();
+
         UpdateMode();
-        if (showWelcome && !service.Gallery.Profile.IsSaved)
+        if (startPage is PageKind start)
+        {
+            Navigate(start);
+        }
+        else if (showWelcome && !service.Gallery.Profile.IsSaved)
         {
             ((ProfilePage)GetPage(PageKind.Profile)).ShowWelcome = true;
             Navigate(PageKind.Profile);
@@ -123,6 +125,12 @@ public sealed class MainForm : ThemedForm, INavigator
     }
 
     public PageKind CurrentPage => _current;
+
+    /// <summary>
+    /// True when the window closed only to be rebuilt at a new UI scale; the program opens a new
+    /// main window on the Settings page.
+    /// </summary>
+    public bool RestartRequested { get; private set; }
 
     public void Navigate(PageKind kind)
     {
@@ -152,7 +160,13 @@ public sealed class MainForm : ThemedForm, INavigator
     {
         if (!_pages.TryGetValue(kind, out PageBase? page))
         {
-            page = kind == PageKind.Profile ? new ProfilePage(_service, this) : new HomePage(_service, this);
+            page = kind switch
+            {
+                PageKind.Profile => new ProfilePage(_service, this),
+                PageKind.Settings => new SettingsPage(_service, this),
+                _ => new HomePage(_service, this),
+            };
+            UiScale.Apply(page);
             _pages[kind] = page;
         }
         return page;
@@ -250,7 +264,7 @@ public sealed class MainForm : ThemedForm, INavigator
             page.OnModeChanged();
     }
 
-    // ---- Saving and dark mode ----
+    // ---- Saving, dark mode and UI scale ----
 
     private void OnGalleryChanged(object? sender, EventArgs e) => UiThread.Post(this, AfterGalleryChanged);
 
@@ -260,26 +274,18 @@ public sealed class MainForm : ThemedForm, INavigator
         _saveTimer.Stop();
         _saveTimer.Start();
 
-        // Keep the switch and the palette in step with the saved setting, however it changed.
-        bool dark = _service.Gallery.Settings.DarkMode;
-        if (_darkMode.Checked != dark)
-            _darkMode.Checked = dark;
-        ThemeManager.SetDarkMode(dark);
-        if (_pages.TryGetValue(_current, out PageBase? page))
-            page.OnGalleryChanged();
-    }
+        // Keep the palette in step with the saved setting, however it changed.
+        ThemeManager.SetDarkMode(_service.Gallery.Settings.DarkMode);
 
-    private void OnDarkModeToggled(object? sender, EventArgs e)
-    {
-        bool wanted = _darkMode.Checked;
-        if (wanted == _service.Gallery.Settings.DarkMode)
-            return;
-
-        if (!UiErrors.Run(this, () => _service.SetDarkMode(wanted), "Changing dark mode"))
+        // A new UI scale needs the window rebuilt at the new sizes.
+        if (UiScale.Set(_service.Gallery.Settings.UiScalePercent))
         {
-            _darkMode.Checked = _service.Gallery.Settings.DarkMode;
+            RestartRequested = true;
+            BeginInvoke(Close);
             return;
         }
-        ThemeManager.SetDarkMode(_service.Gallery.Settings.DarkMode);
+
+        if (_pages.TryGetValue(_current, out PageBase? page))
+            page.OnGalleryChanged();
     }
 }

@@ -10,7 +10,7 @@ namespace Unarchived.App.Pages;
 
 /// <summary>
 /// Profile, top to bottom: a wide card with the avatar, name, specialties and calculated stats;
-/// About and the contact card beside the QR code; then the showcase options and Security.
+/// then About and the contact card beside the QR code. (Showcase options and Security are in Settings.)
 /// Owner mode edits (each field saves when you leave it). Exhibit mode is read-only and shows the
 /// About and contact details as plain text, plus a "Scan QR" button.
 /// </summary>
@@ -52,13 +52,6 @@ public sealed class ProfilePage : PageBase
     private readonly PillButton _saveQr = new() { Text = "Save as image", Style = PillStyle.Secondary, Width = 200, Anchor = AnchorStyles.None, Margin = new Padding(0, 8, 0, 0) };
     private readonly PillButton _scanQr = new() { Text = "Scan QR", Style = PillStyle.Primary, Width = 200, Height = 44, Anchor = AnchorStyles.None };
 
-    // Showcase options and Security (Owner mode)
-    private readonly ToggleSwitch _showCard = new() { Text = "Show profile card at end of showcase" };
-    private readonly ToggleSwitch _showContact = new() { Text = "Show contact details" };
-    private readonly ToggleSwitch _showQr = new() { Text = "Show QR code in showcase" };
-    private readonly TableLayoutPanel _toggles;
-    private readonly FlowLayoutPanel _security;
-    private readonly CardPanel _optionsCard;
     private readonly PillButton _done = new() { Text = "Done", Style = PillStyle.Primary, Height = 40 };
     private bool _loading;
 
@@ -136,44 +129,6 @@ public sealed class ProfilePage : PageBase
         middle.Controls.Add(aboutCard, 0, 0);
         middle.Controls.Add(qrCard, 1, 0);
 
-        // ---- Showcase options and Security (Owner mode) ----
-        _toggles = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
-        _toggles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        _toggles.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        _toggles.Controls.Add(new Label { Text = "Showcase", AutoSize = true, Font = Fonts.Label, Margin = new Padding(0, 0, 0, 10) }, 0, 0);
-        _toggles.SetColumnSpan(_toggles.GetControlFromPosition(0, 0)!, 2);
-        _toggles.RowCount = 1;
-        foreach (ToggleSwitch t in new[] { _showCard, _showContact, _showQr })
-        {
-            _toggles.RowCount++;
-            _toggles.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            _toggles.Controls.Add(new Label { Text = t.Text, AutoSize = true, Margin = new Padding(0, 3, 0, 12) }, 0, _toggles.RowCount - 1);
-            t.Margin = new Padding(0, 0, 0, 12);
-            _toggles.Controls.Add(t, 1, _toggles.RowCount - 1);
-        }
-        _showCard.CheckedChanged += (_, _) => Toggle(_showCard, Service.SetShowProfileCardAtEnd, () => Service.Gallery.Settings.ShowProfileCardAtEnd);
-        _showContact.CheckedChanged += (_, _) => Toggle(_showContact, Service.SetShowContactDetails, () => Service.Gallery.Settings.ShowContactDetails);
-        _showQr.CheckedChanged += (_, _) => Toggle(_showQr, Service.SetShowQrCodeInShowcase, () => Service.Gallery.Settings.ShowQrCodeInShowcase);
-
-        var changePin = new PillButton { Text = "Change PIN", Style = PillStyle.Secondary, Margin = new Padding(0, 0, 10, 0) };
-        changePin.FitToText(130);
-        changePin.Click += (_, _) => ShowDialog(new ChangePinDialog(Service));
-        var changeQuestion = new PillButton { Text = "Change security question", Style = PillStyle.Secondary };
-        changeQuestion.FitToText(200);
-        changeQuestion.Click += (_, _) => ShowDialog(new ChangeQuestionDialog(Service));
-        _security = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Margin = new Padding(0, 8, 0, 0) };
-        _security.Controls.Add(new Label { Text = "Security", Font = Fonts.Label, AutoSize = true, Margin = new Padding(0, 0, 0, 2) });
-        _security.Controls.Add(new Label { Text = "Both ask for your current PIN.", AutoSize = true, Margin = new Padding(0, 0, 0, 8) }.WithRole(ThemeRole.Muted));
-        var securityButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        securityButtons.Controls.AddRange([changePin, changeQuestion]);
-        _security.Controls.Add(securityButtons);
-
-        var options = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, Margin = Padding.Empty };
-        options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        options.Controls.Add(_toggles);
-        options.Controls.Add(_security);
-        _optionsCard = new CardPanel(options, new Padding(24, 20, 24, 20)) { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, CardGap) };
-
         _done.FitToText(130);
         _done.Anchor = AnchorStyles.Right;
         _done.Click += (_, _) => Done();
@@ -181,7 +136,7 @@ public sealed class ProfilePage : PageBase
         // ---- Page: everything stacks top to bottom and the page scrolls ----
         var root = new TableLayoutPanel { ColumnCount = 1, Dock = DockStyle.Top, AutoSize = true, Margin = Padding.Empty };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        foreach (Control c in new Control[] { _banner, headerCard, middle, _optionsCard, _done })
+        foreach (Control c in new Control[] { _banner, headerCard, middle, _done })
         {
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.Controls.Add(c);
@@ -282,10 +237,6 @@ public sealed class ProfilePage : PageBase
                 ShowError(f, null);
         }
 
-        _showCard.Checked = Service.Gallery.Settings.ShowProfileCardAtEnd;
-        _showContact.Checked = Service.Gallery.Settings.ShowContactDetails;
-        _showQr.Checked = Service.Gallery.Settings.ShowQrCodeInShowcase;
-
         // Owner: text boxes. Visitors: the same details as plain text, and nothing that is empty.
         bool contactDetails = Service.Gallery.Settings.ShowContactDetails;
         SetField(_bio, profile.Bio, owner, visibleToVisitors: true, emptyText: "No bio yet.");
@@ -295,12 +246,9 @@ public sealed class ProfilePage : PageBase
         _contactTitle.Text = owner ? "Contact card (shown in Showcase)" : "Contact";
         _contactTitle.Visible = owner || _pairs.Where(p => p.Key != _bio).Any(p => p.Value.View.Visible);
 
-        // Exhibit mode is view-only: no Edit profile, Change photo, toggles, Security or Done.
+        // Exhibit mode is view-only: no Edit profile, Change photo or Done.
         _edit.Visible = owner;
         _changePhoto.Visible = owner;
-        _optionsCard.Visible = owner;
-        _toggles.Visible = owner;
-        _security.Visible = owner;
         _done.Visible = owner;
         _generateQr.Visible = owner;
         _saveQr.Visible = owner;
@@ -363,14 +311,6 @@ public sealed class ProfilePage : PageBase
             UiErrors.Report(FindForm(), ex, "Saving the profile");
             return false;
         }
-    }
-
-    private void Toggle(ToggleSwitch toggle, Action<bool> apply, Func<bool> current)
-    {
-        if (_loading || toggle.Checked == current())
-            return;
-        if (!UiErrors.Run(FindForm(), () => apply(toggle.Checked), "Changing a showcase setting"))
-            toggle.Checked = current();
     }
 
     private void EditProfile() => ShowDialog(new EditProfileDialog(Service));

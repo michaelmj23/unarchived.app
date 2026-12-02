@@ -164,6 +164,17 @@ public sealed class GalleryService
 
     public void SetShowQrCodeInShowcase(bool on) => Change(() => Gallery.Settings.ShowQrCodeInShowcase = on);
 
+    /// <summary>Cosmetic, so allowed in both modes. Must be one of <see cref="AppSettings.UiScales"/>.</summary>
+    public void SetUiScale(int percent)
+    {
+        if (!AppSettings.UiScales.Contains(percent))
+            throw new RuleViolationException(RuleMessages.UiScaleInvalid);
+        Change(() => Gallery.Settings.UiScalePercent = percent);
+    }
+
+    /// <summary>Cosmetic, so allowed in both modes.</summary>
+    public void SetAnimationsEnabled(bool on) => Change(() => Gallery.Settings.AnimationsEnabled = on);
+
     // =========================================================================================
     // Exhibits and themes (Owner mode only)
     // =========================================================================================

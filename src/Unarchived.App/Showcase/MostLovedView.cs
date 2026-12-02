@@ -225,7 +225,7 @@ public sealed class MostLovedView : UserControl
             g.Clear(Drawing.BackgroundBehind(this));
             Drawing.Smooth(g);
             _tiles.Clear();
-            int u = LogicalToDeviceUnits(1);
+            int u = Theming.UiScale.Px(this, 1);
             int gap = 12 * u;
             int w = Math.Min(130 * u, (Width - gap * 4) / 5);
             int h = w * 3 / 4;

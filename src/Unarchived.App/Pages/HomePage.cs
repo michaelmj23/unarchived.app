@@ -160,9 +160,9 @@ public sealed class HomePage : PageBase
     /// </summary>
     private void LayoutCards()
     {
-        int gap = LogicalToDeviceUnits(Gap);
-        int top = LogicalToDeviceUnits(20);
-        int min = LogicalToDeviceUnits(MinCardWidth);
+        int gap = Theming.UiScale.Px(this, Gap);
+        int top = Theming.UiScale.Px(this, 20);
+        int min = Theming.UiScale.Px(this, MinCardWidth);
         int scrollbar = VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth;
         int available = Math.Max(min, _cards.ClientSize.Width);
         int columns = Math.Max(1, (available - scrollbar + gap) / (min + gap));
@@ -240,9 +240,9 @@ public sealed class HomePage : PageBase
         {
             Photographer profile = _service.Gallery.Profile;
             bool visitor = !_service.IsOwnerMode;
-            int avatar = LogicalToDeviceUnits(visitor ? 84 : 72);
+            int avatar = Theming.UiScale.Px(this, visitor ? 84 : 72);
             _avatar.Size = new Size(avatar, avatar);
-            Height = LogicalToDeviceUnits(visitor ? 128 : 116);
+            Height = Theming.UiScale.Px(this, visitor ? 128 : 116);
             _avatar.SetAvatar(profile.Initials, profile.AvatarPath);
             _name.Text = profile.DisplayName;
             _name.Font = visitor ? Fonts.Display : Fonts.Title;
@@ -285,7 +285,7 @@ public sealed class HomePage : PageBase
             if (hasQr)
             {
                 _qr.Image = QrCodes.Create(profile.SocialLinkUrl!, 4);
-                int qr = LogicalToDeviceUnits(84);
+                int qr = Theming.UiScale.Px(this, 84);
                 _qr.Size = new Size(qr, qr);
             }
             _qr.Visible = hasQr;

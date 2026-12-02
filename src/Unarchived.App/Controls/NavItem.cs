@@ -9,8 +9,12 @@ public class NavItem : Control, IThemedControl
     private bool _selected;
     private bool _hover;
 
-    public NavItem(string letter, string text)
+    private readonly Font? _letterFont;
+
+    /// <param name="letterFont">An icon font for the circle (for example Segoe MDL2 Assets), or null for a letter.</param>
+    public NavItem(string letter, string text, Font? letterFont = null)
     {
+        _letterFont = letterFont;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
             | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         Letter = letter;
@@ -107,7 +111,7 @@ public class NavItem : Control, IThemedControl
         var circleRect = new Rectangle(left, (Height - circle) / 2, circle, circle);
         using (var pen = new Pen(_selected ? p.SelectionText : p.MutedText, 1.25f))
             g.DrawEllipse(pen, circleRect);
-        Drawing.CenterText(g, Letter, Fonts.SmallBold, fore, circleRect);
+        Drawing.CenterText(g, Letter, _letterFont ?? Fonts.SmallBold, fore, circleRect);
 
         var textRect = new Rectangle(circleRect.Right + Drawing.Scale(this, 12), 0, Width - circleRect.Right - Drawing.Scale(this, 16), Height);
         TextRenderer.DrawText(g, Text, _selected ? Fonts.Label : Font, textRect, fore,

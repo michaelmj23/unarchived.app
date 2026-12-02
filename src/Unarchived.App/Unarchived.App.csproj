@@ -10,7 +10,21 @@
     <AssemblyTitle>Unarchived</AssemblyTitle>
     <AssemblyName>Unarchived</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- Shown in Settings, about this build. Bump for each release shared with testers. -->
+    <Version>1.1.0</Version>
   </PropertyGroup>
+
+  <!-- Stamp the short git commit into the version ("1.1.0+1f990e0") so testers can say which build they have.
+       Builds outside a git checkout just show the version. -->
+  <Target Name="StampGitCommit" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo" Condition="'$(SourceRevisionId)' == ''">
+    <Exec Command="git rev-parse --short HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" WorkingDirectory="$(MSBuildProjectDirectory)">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_GitCommit" />
+      <Output TaskParameter="ExitCode" PropertyName="_GitExitCode" />
+    </Exec>
+    <PropertyGroup Condition="'$(_GitExitCode)' == '0'">
+      <SourceRevisionId>$(_GitCommit)</SourceRevisionId>
+    </PropertyGroup>
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="QRCoder" Version="1.6.0" />

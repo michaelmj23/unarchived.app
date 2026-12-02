@@ -83,7 +83,7 @@ public sealed class PhotoViewerForm : Form
         Graphics g = e.Graphics;
         g.Clear(BackColor);
         Drawing.Smooth(g);
-        int u = LogicalToDeviceUnits(1);
+        int u = Theming.UiScale.Px(this, 1);
         Color text = Color.FromArgb(235, 235, 238);
         Color muted = Color.FromArgb(160, 160, 168);
 

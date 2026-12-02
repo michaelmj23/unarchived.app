@@ -59,9 +59,9 @@ public sealed class PhotoGrid : Control, IThemedControl
 
     // ---- Layout ----
 
-    private int TileW => LogicalToDeviceUnits(TileWidth);
+    private int TileW => Theming.UiScale.Px(this, TileWidth);
     private int TileH => TileW * 3 / 4;
-    private int GapPx => LogicalToDeviceUnits(Gap);
+    private int GapPx => Theming.UiScale.Px(this, Gap);
     private int Columns => Math.Max(1, (Width + GapPx) / (TileW + GapPx));
     private int TileCount => _photos.Count + 1; // + the drop tile
 
@@ -73,14 +73,14 @@ public sealed class PhotoGrid : Control, IThemedControl
 
     private Rectangle RemoveRect(Rectangle tile)
     {
-        int s = LogicalToDeviceUnits(26);
-        return new Rectangle(tile.Right - s - LogicalToDeviceUnits(8), tile.Y + LogicalToDeviceUnits(8), s, s);
+        int s = Theming.UiScale.Px(this, 26);
+        return new Rectangle(tile.Right - s - Theming.UiScale.Px(this, 8), tile.Y + Theming.UiScale.Px(this, 8), s, s);
     }
 
     private Rectangle RelinkRect(Rectangle tile)
     {
-        int w = LogicalToDeviceUnits(74), h = LogicalToDeviceUnits(28);
-        return new Rectangle(tile.X + (tile.Width - w) / 2, tile.Bottom - h - LogicalToDeviceUnits(12), w, h);
+        int w = Theming.UiScale.Px(this, 74), h = Theming.UiScale.Px(this, 28);
+        return new Rectangle(tile.X + (tile.Width - w) / 2, tile.Bottom - h - Theming.UiScale.Px(this, 12), w, h);
     }
 
     private int IndexAt(Point p)
@@ -294,7 +294,7 @@ public sealed class PhotoGrid : Control, IThemedControl
         Graphics g = e.Graphics;
         g.Clear(Drawing.BackgroundBehind(this));
         Drawing.Smooth(g);
-        int radius = LogicalToDeviceUnits(10);
+        int radius = Theming.UiScale.Px(this, 10);
 
         for (int i = 0; i < _photos.Count; i++)
         {
@@ -314,8 +314,8 @@ public sealed class PhotoGrid : Control, IThemedControl
             }
 
             // Number badge.
-            int b = LogicalToDeviceUnits(24);
-            var badge = new Rectangle(tile.X + LogicalToDeviceUnits(8), tile.Y + LogicalToDeviceUnits(8), b, b);
+            int b = Theming.UiScale.Px(this, 24);
+            var badge = new Rectangle(tile.X + Theming.UiScale.Px(this, 8), tile.Y + Theming.UiScale.Px(this, 8), b, b);
             using (var white = new SolidBrush(Color.FromArgb(240, 255, 255, 255)))
                 g.FillEllipse(white, badge);
             Drawing.CenterText(g, (i + 1).ToString(), Fonts.SmallBold, Color.FromArgb(30, 31, 34), badge);
@@ -349,9 +349,9 @@ public sealed class PhotoGrid : Control, IThemedControl
             using var pen = new Pen(_fileDragOver ? p.Accent : p.MutedText, 1.25f) { DashStyle = DashStyle.Dash };
             g.DrawPath(pen, path);
         }
-        var top = new Rectangle(drop.X, drop.Y + drop.Height / 2 - LogicalToDeviceUnits(22), drop.Width, LogicalToDeviceUnits(22));
+        var top = new Rectangle(drop.X, drop.Y + drop.Height / 2 - Theming.UiScale.Px(this, 22), drop.Width, Theming.UiScale.Px(this, 22));
         Drawing.CenterText(g, "+ Drop photos here", Fonts.Label, p.Text, top);
-        var bottom = new Rectangle(drop.X, drop.Y + drop.Height / 2, drop.Width, LogicalToDeviceUnits(20));
+        var bottom = new Rectangle(drop.X, drop.Y + drop.Height / 2, drop.Width, Theming.UiScale.Px(this, 20));
         Drawing.CenterText(g, "or click to choose", Fonts.Small, p.MutedText, bottom);
         DrawOutline(g, drop, _photos.Count, radius, p);
     }

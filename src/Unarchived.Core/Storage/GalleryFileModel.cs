@@ -19,6 +19,8 @@ internal sealed class SettingsFileModel
     public bool ShowProfileCardAtEnd { get; set; } = true;
     public bool ShowContactDetails { get; set; } = true;
     public bool ShowQrCodeInShowcase { get; set; }
+    public int UiScalePercent { get; set; } = Models.AppSettings.DefaultUiScale;
+    public bool AnimationsEnabled { get; set; } = true;
 }
 
 internal sealed class ProfileFileModel
