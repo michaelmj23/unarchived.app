@@ -9,41 +9,56 @@ using Unarchived.Core.Services;
 namespace Unarchived.App.Pages;
 
 /// <summary>
-/// Profile: avatar, name, specialties and calculated stats on the left; About, the contact card
-/// fields, the QR code, showcase toggles and Security on the right. Owner mode edits (each field
-/// saves when you leave it); Exhibit mode is read-only, with the QR code and stats still shown.
+/// Profile, top to bottom: a wide card with the avatar, name, specialties and calculated stats;
+/// About and the contact card beside the QR code; then the showcase options and Security.
+/// Owner mode edits (each field saves when you leave it). Exhibit mode is read-only and shows the
+/// About and contact details as plain text, plus a "Scan QR" button.
 /// </summary>
 public sealed class ProfilePage : PageBase
 {
+    private const int CardGap = 20;
+
     private readonly INavigator _navigator;
     private readonly Panel _banner;
 
-    // Left card
-    private readonly AvatarCircle _avatar = new() { Size = new Size(112, 112), Anchor = AnchorStyles.None, Margin = new Padding(0, 8, 0, 6) };
-    private readonly LinkLabel _changePhoto = new() { Text = "Change photo", AutoSize = true, Anchor = AnchorStyles.None, Margin = new Padding(0, 0, 0, 10) };
-    private readonly Label _name = new() { AutoSize = true, Font = Fonts.Title, Anchor = AnchorStyles.None };
-    private readonly Label _tagline = new() { AutoSize = true, Anchor = AnchorStyles.None, Margin = new Padding(0, 2, 0, 10) };
-    private readonly FlowLayoutPanel _chips = new() { AutoSize = true, WrapContents = true, MaximumSize = new Size(250, 0), Anchor = AnchorStyles.None, Margin = new Padding(0, 0, 0, 14) };
-    private readonly PillButton _edit = new() { Text = "Edit profile", Style = PillStyle.Secondary, Anchor = AnchorStyles.None, Margin = new Padding(0, 0, 0, 18) };
+    // Header card
+    private readonly AvatarCircle _avatar = new() { Size = new Size(128, 128), Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 28, 0) };
+    private readonly LinkLabel _changePhoto = new() { Text = "Change photo", AutoSize = true, Margin = new Padding(16, 11, 0, 0) };
+    private readonly Label _name = new() { AutoSize = true, Font = Fonts.Display, Margin = new Padding(0, 0, 0, 2) };
+    private readonly Label _tagline = new() { AutoSize = true, Font = Fonts.Section, Margin = new Padding(2, 0, 0, 10) };
+    private readonly FlowLayoutPanel _chips = new() { AutoSize = true, WrapContents = true, Margin = new Padding(0, 0, 0, 12) };
+    private readonly PillButton _edit = new() { Text = "Edit profile", Style = PillStyle.Secondary, Margin = Padding.Empty };
     private readonly StatTile _exhibits = new("Exhibits");
     private readonly StatTile _photos = new("Photos");
     private readonly StatTile _hearts = new("Hearts");
 
-    // Right side
-    private readonly TextBox _bio = new() { Multiline = true, MaxLength = Limits.BioMax, Height = 84, Dock = DockStyle.Top, BorderStyle = BorderStyle.FixedSingle, ScrollBars = ScrollBars.Vertical };
+    // About and contact: text boxes for the owner, plain text for visitors.
+    private readonly TextBox _bio = new() { Multiline = true, MaxLength = Limits.BioMax, Height = 96, Dock = DockStyle.Top, BorderStyle = BorderStyle.FixedSingle, ScrollBars = ScrollBars.Vertical };
     private readonly TextBox _email = Field(120);
     private readonly TextBox _social = Field(200);
     private readonly TextBox _website = Field(200);
+    private readonly Label _bioView = ViewLabel(Fonts.Section);
+    private readonly Label _emailView = ViewLabel(Fonts.Section);
+    private readonly Label _socialView = ViewLabel(Fonts.Section);
+    private readonly Label _websiteView = ViewLabel(Fonts.Section);
+    private readonly Dictionary<TextBox, (Label Caption, Label View)> _pairs = [];
+    private readonly Label _contactTitle = new() { Text = "Contact card (shown in Showcase)", AutoSize = true, Font = Fonts.Label, Margin = new Padding(0, 18, 0, 2) };
     private readonly Dictionary<string, Label> _errors = [];
-    private readonly PictureBox _qr = new() { Size = new Size(150, 150), SizeMode = PictureBoxSizeMode.Zoom, Anchor = AnchorStyles.None, AccessibleName = "QR code for the social media link" };
-    private readonly Label _qrNote = new() { AutoSize = true, MaximumSize = new Size(190, 0), Anchor = AnchorStyles.None, Margin = new Padding(0, 6, 0, 10) };
-    private readonly PillButton _generateQr = new() { Text = "Generate QR", Style = PillStyle.Primary, Width = 180, Anchor = AnchorStyles.None };
-    private readonly PillButton _saveQr = new() { Text = "Save as image", Style = PillStyle.Secondary, Width = 180, Anchor = AnchorStyles.None, Margin = new Padding(0, 8, 0, 0) };
+
+    // QR card
+    private readonly PictureBox _qr = new() { Size = new Size(180, 180), SizeMode = PictureBoxSizeMode.Zoom, Anchor = AnchorStyles.None, AccessibleName = "QR code for the social media link" };
+    private readonly Label _qrNote = new() { AutoSize = true, MaximumSize = new Size(220, 0), Anchor = AnchorStyles.None, Margin = new Padding(0, 8, 0, 12) };
+    private readonly PillButton _generateQr = new() { Text = "Generate QR", Style = PillStyle.Primary, Width = 200, Anchor = AnchorStyles.None };
+    private readonly PillButton _saveQr = new() { Text = "Save as image", Style = PillStyle.Secondary, Width = 200, Anchor = AnchorStyles.None, Margin = new Padding(0, 8, 0, 0) };
+    private readonly PillButton _scanQr = new() { Text = "Scan QR", Style = PillStyle.Primary, Width = 200, Height = 44, Anchor = AnchorStyles.None };
+
+    // Showcase options and Security (Owner mode)
     private readonly ToggleSwitch _showCard = new() { Text = "Show profile card at end of showcase" };
     private readonly ToggleSwitch _showContact = new() { Text = "Show contact details" };
     private readonly ToggleSwitch _showQr = new() { Text = "Show QR code in showcase" };
     private readonly TableLayoutPanel _toggles;
     private readonly FlowLayoutPanel _security;
+    private readonly CardPanel _optionsCard;
     private readonly PillButton _done = new() { Text = "Done", Style = PillStyle.Primary, Height = 40 };
     private bool _loading;
 
@@ -51,89 +66,83 @@ public sealed class ProfilePage : PageBase
         : base(service)
     {
         _navigator = navigator;
+        AutoScroll = true;
 
-        _banner = new Panel { Dock = DockStyle.Top, Height = 46, Padding = new Padding(16, 13, 16, 0), Visible = false }.WithRole(ThemeRole.Banner);
+        _banner = new Panel { Dock = DockStyle.Fill, Height = 46, Padding = new Padding(16, 13, 16, 0), Margin = new Padding(0, 0, 0, CardGap), Visible = false }
+            .WithRole(ThemeRole.Banner);
         _banner.Controls.Add(new Label { Text = "Welcome. Fill in your profile to get started.", AutoSize = true, Font = Fonts.Label, Location = new Point(16, 13) });
 
-        // ---- Left card ----
-        var stats = new TableLayoutPanel { ColumnCount = 3, AutoSize = true, Anchor = AnchorStyles.None, Margin = Padding.Empty };
-        stats.Controls.AddRange([_exhibits, _photos, _hearts]);
+        // ---- Header card: avatar | name, tagline, specialties, Edit profile | stats ----
         _edit.FitToText(150);
         _edit.Click += (_, _) => EditProfile();
         _changePhoto.LinkClicked += (_, _) => ChangePhoto();
-
-        var leftStack = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
-        foreach (Control c in new Control[] { _avatar, _changePhoto, _name, _tagline, _chips, _edit, stats })
-        {
-            leftStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            leftStack.Controls.Add(c);
-        }
-        leftStack.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        leftStack.Controls.Add(new Panel { Height = 1, Margin = Padding.Empty });
-        var leftCard = new RoundedPanel { Dock = DockStyle.Fill, Padding = new Padding(20, 20, 20, 20) };
-        leftCard.Controls.Add(leftStack);
+        var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        actions.Controls.AddRange([_edit, _changePhoto]);
+        var identity = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Anchor = AnchorStyles.Left, Margin = Padding.Empty };
+        identity.Controls.AddRange([_name, _tagline, _chips, actions]);
         _tagline.WithRole(ThemeRole.Muted);
 
-        // ---- Right side ----
-        var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(0, 0, 8, 0) };
-        right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        // Scroll up and down only; the content always fits the width.
-        right.HorizontalScroll.Maximum = 0;
-        right.HorizontalScroll.Visible = false;
-        right.AutoScroll = true;
-        void Row(Control c)
+        var stats = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Anchor = AnchorStyles.Right, Margin = Padding.Empty };
+        stats.Controls.AddRange([_exhibits, _photos, _hearts]);
+
+        var header = new TableLayoutPanel { ColumnCount = 3, AutoSize = true, Margin = Padding.Empty };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        header.Controls.Add(_avatar, 0, 0);
+        header.Controls.Add(identity, 1, 0);
+        header.Controls.Add(stats, 2, 0);
+        var headerCard = new CardPanel(header, new Padding(28, 24, 28, 24)) { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, CardGap) };
+
+        // ---- About and contact card ----
+        var about = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, Margin = Padding.Empty };
+        about.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        void AboutRow(Control c)
         {
-            right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            right.Controls.Add(c);
+            about.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            about.Controls.Add(c);
         }
+        AboutRow(new Label { Text = "About", AutoSize = true, Font = Fonts.Label, Margin = new Padding(0, 0, 0, 6) });
+        AboutRow(_bio);
+        AboutRow(_bioView);
+        AboutRow(ErrorLabel(Fields.Bio));
+        AboutRow(_contactTitle);
+        AddContactField(AboutRow, "Email", _email, _emailView, Fields.Email, "you@example.com");
+        AddContactField(AboutRow, "Social media link", _social, _socialView, Fields.SocialLink, "instagram.com/yourname");
+        AddContactField(AboutRow, "Website", _website, _websiteView, Fields.Website, "yourname.com");
+        _pairs[_bio] = (new Label(), _bioView);
+        var aboutCard = new CardPanel(about, new Padding(24, 20, 24, 20)) { Dock = DockStyle.Fill, Margin = new Padding(0, 0, CardGap, 0) };
+        aboutCard.Resize += (_, _) => FitViewLabels(aboutCard.Width - aboutCard.Padding.Horizontal);
 
-        Row(Caption("About"));
-        Row(_bio);
-        Row(ErrorLabel(Fields.Bio));
-
-        // Contact card fields beside the QR panel.
-        var contact = new TableLayoutPanel { ColumnCount = 1, Dock = DockStyle.Fill, AutoSize = true, Margin = Padding.Empty };
-        void ContactRow(Control c)
-        {
-            contact.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            contact.Controls.Add(c);
-        }
-        ContactRow(new Label { Text = "Contact card (shown in Showcase)", AutoSize = true, Font = Fonts.Label, Margin = new Padding(0, 8, 0, 6) });
-        ContactRow(Caption("Email"));
-        ContactRow(_email);
-        ContactRow(ErrorLabel(Fields.Email));
-        ContactRow(Caption("Social media link"));
-        ContactRow(_social);
-        ContactRow(ErrorLabel(Fields.SocialLink));
-        ContactRow(Caption("Website"));
-        ContactRow(_website);
-        ContactRow(ErrorLabel(Fields.Website));
-        _social.PlaceholderText = "instagram.com/yourname";
-        _website.PlaceholderText = "yourname.com";
-        _email.PlaceholderText = "you@example.com";
-
-        var qrStack = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1 };
-        foreach (Control c in new Control[] { new Label { Text = "QR code", Font = Fonts.Label, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 0, 8) }, _qr, _qrNote, _generateQr, _saveQr })
+        // ---- QR card ----
+        var qrStack = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, Margin = Padding.Empty };
+        qrStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        foreach (Control c in new Control[] { new Label { Text = "QR code", Font = Fonts.Label, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 0, 10) }, _qr, _qrNote, _scanQr, _generateQr, _saveQr })
         {
             qrStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             qrStack.Controls.Add(c);
         }
-        var qrCard = new RoundedPanel { Width = 230, Height = 340, Padding = new Padding(16), Margin = new Padding(24, 8, 0, 0) };
-        qrCard.Controls.Add(qrStack);
+        var qrCard = new CardPanel(qrStack, new Padding(20)) { Dock = DockStyle.Fill, Margin = Padding.Empty };
         _qrNote.WithRole(ThemeRole.Muted);
         _generateQr.Click += (_, _) => GenerateQr();
         _saveQr.Click += (_, _) => SaveQr();
+        _scanQr.Click += (_, _) => QrFullscreenForm.ShowFor(FindForm()!, Service.Gallery.Profile);
+        _qr.Cursor = Cursors.Hand;
+        _qr.Click += (_, _) => QrFullscreenForm.ShowFor(FindForm()!, Service.Gallery.Profile);
 
-        var contactRow = new TableLayoutPanel { ColumnCount = 2, Dock = DockStyle.Top, AutoSize = true, Margin = Padding.Empty };
-        contactRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        contactRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        contactRow.Controls.Add(contact, 0, 0);
-        contactRow.Controls.Add(qrCard, 1, 0);
-        Row(contactRow);
+        var middle = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, CardGap) };
+        middle.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        middle.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 270));
+        middle.Controls.Add(aboutCard, 0, 0);
+        middle.Controls.Add(qrCard, 1, 0);
 
-        _toggles = new TableLayoutPanel { ColumnCount = 2, Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, 14, 0, 0) };
+        // ---- Showcase options and Security (Owner mode) ----
+        _toggles = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
         _toggles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         _toggles.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _toggles.Controls.Add(new Label { Text = "Showcase", AutoSize = true, Font = Fonts.Label, Margin = new Padding(0, 0, 0, 10) }, 0, 0);
+        _toggles.SetColumnSpan(_toggles.GetControlFromPosition(0, 0)!, 2);
+        _toggles.RowCount = 1;
         foreach (ToggleSwitch t in new[] { _showCard, _showContact, _showQr })
         {
             _toggles.RowCount++;
@@ -145,9 +154,7 @@ public sealed class ProfilePage : PageBase
         _showCard.CheckedChanged += (_, _) => Toggle(_showCard, Service.SetShowProfileCardAtEnd, () => Service.Gallery.Settings.ShowProfileCardAtEnd);
         _showContact.CheckedChanged += (_, _) => Toggle(_showContact, Service.SetShowContactDetails, () => Service.Gallery.Settings.ShowContactDetails);
         _showQr.CheckedChanged += (_, _) => Toggle(_showQr, Service.SetShowQrCodeInShowcase, () => Service.Gallery.Settings.ShowQrCodeInShowcase);
-        Row(_toggles);
 
-        // Security (Owner mode only).
         var changePin = new PillButton { Text = "Change PIN", Style = PillStyle.Secondary, Margin = new Padding(0, 0, 10, 0) };
         changePin.FitToText(130);
         changePin.Click += (_, _) => ShowDialog(new ChangePinDialog(Service));
@@ -160,29 +167,26 @@ public sealed class ProfilePage : PageBase
         var securityButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
         securityButtons.Controls.AddRange([changePin, changeQuestion]);
         _security.Controls.Add(securityButtons);
-        Row(_security);
+
+        var options = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, Margin = Padding.Empty };
+        options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        options.Controls.Add(_toggles);
+        options.Controls.Add(_security);
+        _optionsCard = new CardPanel(options, new Padding(24, 20, 24, 20)) { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, CardGap) };
 
         _done.FitToText(130);
         _done.Anchor = AnchorStyles.Right;
         _done.Click += (_, _) => Done();
 
-        // ---- Root ----
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Margin = Padding.Empty };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
+        // ---- Page: everything stacks top to bottom and the page scrolls ----
+        var root = new TableLayoutPanel { ColumnCount = 1, Dock = DockStyle.Top, AutoSize = true, Margin = Padding.Empty };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.Controls.Add(leftCard, 0, 0);
-        var rightWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(28, 0, 0, 0) };
-        rightWrap.Controls.Add(right);
-        root.Controls.Add(rightWrap, 1, 0);
-        root.Controls.Add(_done, 1, 1);
-
-        var spacer = new Panel { Dock = DockStyle.Top, Height = 16 };
+        foreach (Control c in new Control[] { _banner, headerCard, middle, _optionsCard, _done })
+        {
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.Controls.Add(c);
+        }
         Controls.Add(root);
-        Controls.Add(spacer);
-        Controls.Add(_banner);
-        AutoScroll = false;
 
         // ---- Autosave ----
         _bio.Leave += (_, _) => SaveIfChanged(Fields.Bio, _bio.Text, Service.Gallery.Profile.Bio, () => Service.SetProfileBio(_bio.Text));
@@ -208,8 +212,27 @@ public sealed class ProfilePage : PageBase
 
     private static TextBox Field(int maxLength) => new() { MaxLength = maxLength, BorderStyle = BorderStyle.FixedSingle, Dock = DockStyle.Top };
 
+    private static Label ViewLabel(Font font) => new() { AutoSize = true, Font = font, Margin = new Padding(0, 0, 0, 4), Visible = false };
+
     private static Label Caption(string text) =>
-        new Label { Text = text, AutoSize = true, Margin = new Padding(0, 6, 0, 4) }.WithRole(ThemeRole.Muted);
+        new Label { Text = text, AutoSize = true, Margin = new Padding(0, 8, 0, 4) }.WithRole(ThemeRole.Muted);
+
+    private void AddContactField(Action<Control> row, string caption, TextBox box, Label view, string field, string placeholder)
+    {
+        Label captionLabel = Caption(caption);
+        box.PlaceholderText = placeholder;
+        row(captionLabel);
+        row(box);
+        row(view);
+        row(ErrorLabel(field));
+        _pairs[box] = (captionLabel, view);
+    }
+
+    private void FitViewLabels(int width)
+    {
+        foreach (var (_, view) in _pairs.Values)
+            view.MaximumSize = new Size(Math.Max(120, width), 0);
+    }
 
     private Label ErrorLabel(string field)
     {
@@ -263,14 +286,19 @@ public sealed class ProfilePage : PageBase
         _showContact.Checked = Service.Gallery.Settings.ShowContactDetails;
         _showQr.Checked = Service.Gallery.Settings.ShowQrCodeInShowcase;
 
-        // Exhibit mode: read-only. No Edit profile, toggles or Security; the QR code and stats still show.
-        foreach (TextBox box in new[] { _bio, _email, _social, _website })
-        {
-            box.ReadOnly = !owner;
-            box.TabStop = owner;
-        }
+        // Owner: text boxes. Visitors: the same details as plain text, and nothing that is empty.
+        bool contactDetails = Service.Gallery.Settings.ShowContactDetails;
+        SetField(_bio, profile.Bio, owner, visibleToVisitors: true, emptyText: "No bio yet.");
+        SetField(_email, profile.Email, owner, visibleToVisitors: contactDetails);
+        SetField(_social, profile.SocialLink, owner, visibleToVisitors: true);
+        SetField(_website, profile.Website, owner, visibleToVisitors: contactDetails);
+        _contactTitle.Text = owner ? "Contact card (shown in Showcase)" : "Contact";
+        _contactTitle.Visible = owner || _pairs.Where(p => p.Key != _bio).Any(p => p.Value.View.Visible);
+
+        // Exhibit mode is view-only: no Edit profile, Change photo, toggles, Security or Done.
         _edit.Visible = owner;
         _changePhoto.Visible = owner;
+        _optionsCard.Visible = owner;
         _toggles.Visible = owner;
         _security.Visible = owner;
         _done.Visible = owner;
@@ -281,6 +309,23 @@ public sealed class ProfilePage : PageBase
         if (fields || _qr.Image is null)
             GenerateQr();
         ThemeManager.Apply(this);
+    }
+
+    private void SetField(TextBox box, string value, bool owner, bool visibleToVisitors, string? emptyText = null)
+    {
+        var (caption, view) = _pairs[box];
+        box.ReadOnly = !owner;
+        box.TabStop = owner;
+        box.Visible = owner;
+        bool showView = !owner && visibleToVisitors && (value.Length > 0 || emptyText is not null);
+        view.Text = value.Length > 0 ? value : emptyText ?? "";
+        view.Visible = showView;
+        if (value.Length == 0)
+            view.WithRole(ThemeRole.Muted);
+        else
+            view.WithRole(ThemeRole.Auto);
+        if (box != _bio)
+            caption.Visible = owner || showView;
     }
 
     /// <summary>"Street, portrait and night photographer" from the specialties.</summary>
@@ -350,15 +395,19 @@ public sealed class ProfilePage : PageBase
     {
         _qr.Image?.Dispose();
         _qr.Image = null;
-        string? url = ProfileRules.ToAbsoluteUrl(_social.Text) ?? Service.Gallery.Profile.SocialLinkUrl;
-        bool hasLink = url is not null && Service.Gallery.Profile.SocialLinkUrl is not null;
+        string? url = Service.Gallery.Profile.SocialLinkUrl;
+        bool hasLink = url is not null;
         if (hasLink)
-            _qr.Image = QrCodes.Create(Service.Gallery.Profile.SocialLinkUrl!, 8);
+            _qr.Image = QrCodes.Create(url!, 8);
 
+        bool owner = Service.IsOwnerMode;
         _qr.Visible = hasLink;
-        _qrNote.Text = hasLink ? "Opens the social media link" : "Add a social media link to create a QR code";
+        _qrNote.Text = hasLink
+            ? (owner ? "Opens the social media link" : "Scan with your phone camera")
+            : (owner ? "Add a social media link to create a QR code" : "No QR code yet");
         _generateQr.Enabled = hasLink;
         _saveQr.Enabled = hasLink;
+        _scanQr.Visible = !owner && hasLink;
         DisabledTips.Set(_generateQr, hasLink ? null : "Add a social media link first.");
         DisabledTips.Set(_saveQr, hasLink ? null : "Add a social media link first.");
     }
@@ -399,20 +448,20 @@ public sealed class ProfilePage : PageBase
         _navigator.Navigate(PageKind.Home);
     }
 
-    /// <summary>A small rounded tile with a number and a label.</summary>
+    /// <summary>A rounded tile with a number and a label.</summary>
     private sealed class StatTile : RoundedPanel
     {
-        private readonly Label _value = new() { AutoSize = false, Dock = DockStyle.Top, Height = 34, TextAlign = ContentAlignment.MiddleCenter, Font = Fonts.Title };
+        private readonly Label _value = new() { AutoSize = false, Dock = DockStyle.Top, Height = 44, TextAlign = ContentAlignment.MiddleCenter, Font = Fonts.Display };
 
         public StatTile(string label)
         {
             UseAltSurface = true;
             ShowBorder = false;
-            Radius = 10;
-            Size = new Size(78, 76);
-            Padding = new Padding(4, 8, 4, 6);
-            Margin = new Padding(3);
-            var caption = new Label { Text = label, AutoSize = false, Dock = DockStyle.Top, Height = 20, TextAlign = ContentAlignment.MiddleCenter, Font = Fonts.Small }
+            Radius = 12;
+            Size = new Size(112, 96);
+            Padding = new Padding(4, 12, 4, 8);
+            Margin = new Padding(6, 0, 0, 0);
+            var caption = new Label { Text = label, AutoSize = false, Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.MiddleCenter, Font = Fonts.Body }
                 .WithRole(ThemeRole.Muted);
             Controls.Add(caption);
             Controls.Add(_value);

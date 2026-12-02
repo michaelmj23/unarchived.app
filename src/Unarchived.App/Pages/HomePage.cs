@@ -1,4 +1,5 @@
 using Unarchived.App.Controls;
+using Unarchived.App.Imaging;
 using Unarchived.App.Theming;
 using Unarchived.Core.Models;
 using Unarchived.Core.Services;
@@ -12,7 +13,6 @@ namespace Unarchived.App.Pages;
 public sealed class HomePage : PageBase
 {
     private const int MinCardWidth = 250;
-    private const int MaxCardWidth = 340;
     private const int Gap = 20;
 
     private readonly INavigator _navigator;
@@ -22,7 +22,7 @@ public sealed class HomePage : PageBase
     private readonly TagLabel _viewOnly;
     private readonly TextBox _search;
     private readonly PillButton _newExhibit;
-    private readonly FlowLayoutPanel _cards;
+    private readonly Panel _cards;
     private readonly Panel _empty;
     private readonly Label _emptyText;
     private readonly PillButton _emptyNew;
@@ -33,7 +33,7 @@ public sealed class HomePage : PageBase
     {
         _navigator = navigator;
 
-        _strip = new ProfileStrip(navigator) { Dock = DockStyle.Top };
+        _strip = new ProfileStrip(service, navigator) { Dock = DockStyle.Top };
 
         // Header: title + counts on the left, "View only" on the right in Exhibit mode.
         _title = new Label { AutoSize = true, Font = Fonts.Display, Margin = new Padding(0, 22, 0, 0) }.WithRole(ThemeRole.Heading);
@@ -69,7 +69,8 @@ public sealed class HomePage : PageBase
         header.Controls.Add(_viewOnly, 1, 0);
         header.Controls.Add(_counts, 0, 1);
 
-        _cards = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = true, Margin = Padding.Empty, Padding = new Padding(0, 20, 0, 0) };
+        // Cards are placed by row and column in LayoutCards, so every row lines up exactly.
+        _cards = new Panel { Dock = DockStyle.Top, Margin = Padding.Empty };
 
         // Empty state.
         _empty = new Panel { Dock = DockStyle.Top, Height = 180, Visible = false };
@@ -90,6 +91,7 @@ public sealed class HomePage : PageBase
         Controls.Add(_strip);
 
         Resize += (_, _) => LayoutCards();
+        _cards.SizeChanged += (_, _) => LayoutCards();
     }
 
     public override void OnNavigatedTo() => RefreshAll();
@@ -101,7 +103,7 @@ public sealed class HomePage : PageBase
     private void RefreshAll()
     {
         bool owner = Service.IsOwnerMode;
-        _strip.ShowProfile(Service.Gallery.Profile);
+        _strip.ShowProfile();
         _title.Text = owner ? "Your exhibits" : "Exhibits";
         _counts.Text = Service.GetStats().HeaderText;
         _viewOnly.Visible = !owner;
@@ -151,67 +153,106 @@ public sealed class HomePage : PageBase
         ThemeManager.Apply(_cards);
     }
 
-    /// <summary>Fits as many cards per row as the width allows, all the same width.</summary>
+    /// <summary>
+    /// Lays the cards out in a grid: as many per row as fit, all the same width, each row filling the
+    /// page edge to edge. The number per row is worked out as if the scrollbar were showing, so it
+    /// never changes when the list grows long enough to scroll.
+    /// </summary>
     private void LayoutCards()
     {
-        // Each card carries its gap as a right margin, so a row of N cards needs N gaps.
-        int available = _cards.ClientSize.Width - 2;
         int gap = LogicalToDeviceUnits(Gap);
+        int top = LogicalToDeviceUnits(20);
         int min = LogicalToDeviceUnits(MinCardWidth);
-        int columns = Math.Max(1, available / (min + gap));
-        int width = Math.Min(LogicalToDeviceUnits(MaxCardWidth), available / columns - gap);
-        foreach (ExhibitCard card in _cards.Controls.OfType<ExhibitCard>())
+        int scrollbar = VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth;
+        int available = Math.Max(min, _cards.ClientSize.Width);
+        int columns = Math.Max(1, (available - scrollbar + gap) / (min + gap));
+        int width = (available - (columns - 1) * gap) / columns;
+
+        var cards = _cards.Controls.OfType<ExhibitCard>().ToList();
+        int height = 0;
+        for (int i = 0; i < cards.Count; i++)
         {
-            card.Margin = new Padding(0, 0, gap, gap);
-            card.SetWidth(Math.Max(min, width));
+            ExhibitCard card = cards[i];
+            card.SetWidth(width);
+            height = card.Height;
+            int column = i % columns, row = i / columns;
+            card.Location = new Point(column * (width + gap), top + row * (height + gap));
         }
+        int rows = (cards.Count + columns - 1) / columns;
+        _cards.Height = rows == 0 ? 0 : top + rows * (height + gap);
     }
 
-    /// <summary>The short profile strip above the exhibits.</summary>
+    /// <summary>
+    /// The profile strip above the exhibits. Owner mode: avatar, name, specialties, social link and
+    /// View profile. Exhibit mode (what visitors see): only the avatar, name, social links and the QR
+    /// code with a "Scan QR" button that shows it full screen.
+    /// </summary>
     private sealed class ProfileStrip : RoundedPanel
     {
-        private readonly AvatarCircle _avatar = new() { Size = new Size(56, 56), Margin = new Padding(0, 0, 14, 0) };
-        private readonly Label _name = new() { AutoSize = true, Font = Fonts.Section, Margin = new Padding(0, 2, 0, 2) };
+        private readonly GalleryService _service;
+        private readonly AvatarCircle _avatar = new() { Margin = new Padding(0, 0, 18, 0) };
+        private readonly Label _name = new() { AutoSize = true, Font = Fonts.Title, Margin = new Padding(0, 0, 0, 4) };
         private readonly FlowLayoutPanel _chips = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        private readonly LinkLabel _link = new() { AutoSize = true, Anchor = AnchorStyles.Right, Margin = new Padding(0, 0, 18, 0) };
-        private readonly PillButton _view = new() { Text = "View profile", Style = PillStyle.Secondary, Anchor = AnchorStyles.Right };
-        private readonly LinkLabel _complete = new() { Text = "Complete your profile", AutoSize = true, Margin = new Padding(0, 4, 0, 0) };
-        private string? _socialLink;
+        private readonly FlowLayoutPanel _links = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
+        private readonly LinkLabel _link = new() { AutoSize = true, Font = Fonts.Section, Anchor = AnchorStyles.Right, Margin = new Padding(0, 0, 20, 0) };
+        private readonly PillButton _view = new() { Text = "View profile", Style = PillStyle.Secondary, Anchor = AnchorStyles.Right, Height = 40 };
+        private readonly LinkLabel _complete = new() { Text = "Complete your profile", AutoSize = true, Font = Fonts.Body, Margin = new Padding(0, 6, 0, 0) };
+        private readonly PictureBox _qr = new() { SizeMode = PictureBoxSizeMode.Zoom, Anchor = AnchorStyles.Right, Margin = new Padding(0, 0, 14, 0), Cursor = Cursors.Hand, AccessibleName = "QR code for the social media link" };
+        private readonly PillButton _scan = new() { Text = "Scan QR", Style = PillStyle.Primary, Anchor = AnchorStyles.Right, Height = 44 };
 
-        public ProfileStrip(INavigator navigator)
+        public ProfileStrip(GalleryService service, INavigator navigator)
         {
-            Height = 96;
-            Padding = new Padding(18, 18, 18, 14);
+            _service = service;
+            Padding = new Padding(22, 18, 22, 18);
             Margin = Padding.Empty;
 
-            var info = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-            info.Controls.AddRange([_name, _chips, _complete]);
+            var info = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Margin = Padding.Empty, Anchor = AnchorStyles.Left };
+            info.Controls.AddRange([_name, _chips, _links, _complete]);
 
-            var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Margin = Padding.Empty };
+            var row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, Margin = Padding.Empty };
             row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            _avatar.Anchor = AnchorStyles.Left;
+            var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty, Anchor = AnchorStyles.Right };
+            buttons.Controls.AddRange([_view, _scan]);
             row.Controls.Add(_avatar, 0, 0);
             row.Controls.Add(info, 1, 0);
             row.Controls.Add(_link, 2, 0);
-            row.Controls.Add(_view, 3, 0);
+            row.Controls.Add(_qr, 3, 0);
+            row.Controls.Add(buttons, 4, 0);
             Controls.Add(row);
 
-            _view.FitToText(130);
+            _view.FitToText(140);
+            _scan.FitToText(130);
             _view.Click += (_, _) => navigator.Navigate(PageKind.Profile);
             _complete.LinkClicked += (_, _) => navigator.Navigate(PageKind.Profile);
-            _link.LinkClicked += (_, _) => PhotoFlows.OpenLink(FindForm()!, _socialLink);
+            _link.LinkClicked += (_, _) => PhotoFlows.OpenLink(FindForm()!, _service.Gallery.Profile.SocialLink);
+            _scan.Click += (_, _) => Forms.QrFullscreenForm.ShowFor(FindForm()!, _service.Gallery.Profile);
+            _qr.Click += (_, _) => Forms.QrFullscreenForm.ShowFor(FindForm()!, _service.Gallery.Profile);
+            Disposed += (_, _) => _qr.Image?.Dispose();
         }
 
-        public void ShowProfile(Photographer profile)
+        public void ShowProfile()
         {
+            Photographer profile = _service.Gallery.Profile;
+            bool visitor = !_service.IsOwnerMode;
+            int avatar = LogicalToDeviceUnits(visitor ? 84 : 72);
+            _avatar.Size = new Size(avatar, avatar);
+            Height = LogicalToDeviceUnits(visitor ? 128 : 116);
             _avatar.SetAvatar(profile.Initials, profile.AvatarPath);
             _name.Text = profile.DisplayName;
-            _socialLink = profile.SocialLink;
-            _link.Text = string.IsNullOrEmpty(profile.SocialLink) ? "" : "\U0001F517 " + profile.SocialLink;
-            _link.Visible = !string.IsNullOrEmpty(profile.SocialLink);
-            _complete.Visible = !profile.IsSaved;
+            _name.Font = visitor ? Fonts.Display : Fonts.Title;
+
+            // Owner: specialties and a reminder to finish the profile. Visitors: only the basics.
+            _chips.Visible = !visitor;
+            _complete.Visible = !visitor && !profile.IsSaved;
+            _view.Visible = !visitor;
+            _link.Visible = !visitor && !string.IsNullOrEmpty(profile.SocialLink);
+            _link.Text = "\U0001F517 " + profile.SocialLink;
 
             foreach (Control c in _chips.Controls.Cast<Control>().ToList())
                 c.Dispose();
@@ -225,7 +266,40 @@ public sealed class HomePage : PageBase
                 foreach (string s in profile.Specialties)
                     _chips.Controls.Add(new TagLabel(s, filled: true) { Margin = new Padding(0, 0, 6, 0) });
             }
+
+            // Visitors: social link and website (when contact details are shown), in larger text.
+            foreach (Control c in _links.Controls.Cast<Control>().ToList())
+                c.Dispose();
+            _links.Controls.Clear();
+            _links.Visible = visitor;
+            if (visitor)
+            {
+                AddLink(profile.SocialLink);
+                if (_service.Gallery.Settings.ShowContactDetails)
+                    AddLink(profile.Website);
+            }
+
+            _qr.Image?.Dispose();
+            _qr.Image = null;
+            bool hasQr = visitor && profile.SocialLinkUrl is not null;
+            if (hasQr)
+            {
+                _qr.Image = QrCodes.Create(profile.SocialLinkUrl!, 4);
+                int qr = LogicalToDeviceUnits(84);
+                _qr.Size = new Size(qr, qr);
+            }
+            _qr.Visible = hasQr;
+            _scan.Visible = hasQr;
             ThemeManager.Apply(this);
+        }
+
+        private void AddLink(string address)
+        {
+            if (string.IsNullOrWhiteSpace(address))
+                return;
+            var link = new LinkLabel { Text = "\U0001F517 " + address, AutoSize = true, Font = Fonts.Section, Margin = new Padding(0, 0, 22, 0) };
+            link.LinkClicked += (_, _) => PhotoFlows.OpenLink(FindForm()!, address);
+            _links.Controls.Add(link);
         }
     }
 }

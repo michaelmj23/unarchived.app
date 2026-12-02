@@ -813,6 +813,67 @@ static class UiCheck
             return opened || DialogLog.Last().Contains("Photo viewer") || DialogLog.Any(l => l.EndsWith("/ Photo viewer"));
         });
 
+        // ---------- Changes list (Phase 7): layout and the visitor view ----------
+
+        Check("Home cards: same width, rows fill the page edge to edge, and the count per row doesn't change when the list scrolls", () =>
+        {
+            main.Navigate(PageKind.Home);
+            Pump();
+            var home = Page<HomePage>(main, PageKind.Home);
+            var panel = Get<Panel>(home, "_cards");
+            (int PerRow, int Width, int Right) Measure()
+            {
+                var cards = Cards(main);
+                int perRow = cards.Count(c => c.Top == cards[0].Top);
+                int right = cards.Take(perRow).Max(c => c.Right);
+                return (perRow, cards[0].Width, right);
+            }
+            var before = Measure();
+            for (int i = 0; i < 12; i++) f.S.CreateExhibit($"Filler {i}");
+            Pump(300);
+            var after = Measure();
+            bool sameWidth = Cards(main).All(c => c.Width == after.Width);
+            bool fills = Math.Abs(after.Right - panel.ClientSize.Width) <= 3;
+            foreach (var e in f.S.Gallery.Exhibits.Where(e => e.Name.StartsWith("Filler")).ToList()) f.S.DeleteExhibit(e);
+            return before.PerRow == after.PerRow && sameWidth && fills;
+        });
+
+        Check("Exhibit mode Home strip: only name, avatar, links and QR (no View profile, no specialties); Scan QR opens it full screen", () =>
+        {
+            f.S.SwitchToExhibitMode();
+            main.Navigate(PageKind.Home);
+            Pump();
+            var home = Page<HomePage>(main, PageKind.Home);
+            object strip = Get<object>(home, "_strip");
+            bool basics = !Get<PillButton>(strip, "_view").Visible && !Get<FlowLayoutPanel>(strip, "_chips").Visible
+                && Get<PictureBox>(strip, "_qr").Visible && Get<PictureBox>(strip, "_qr").Image is not null
+                && Get<FlowLayoutPanel>(strip, "_links").Controls.OfType<LinkLabel>().Any(l => l.Text.Contains("instagram.com/mayasantos"));
+            bool bigger = Get<Label>(strip, "_name").Font.Size >= Fonts.Display.Size;
+            Expect("Scan QR", d => d.Close());
+            Get<PillButton>(strip, "_scan").PerformClick();
+            Pump();
+            bool scanned = DialogLog.Any(l => l.Contains("Scan QR"));
+            Assert(f.S.SwitchToOwnerMode("1234").Succeeded);
+            Pump();
+            bool ownerBack = Get<PillButton>(strip, "_view").Visible && !Get<PictureBox>(strip, "_qr").Visible;
+            return basics && bigger && scanned && ownerBack;
+        });
+
+        Check("Exhibit mode Profile: About and contact show as plain text (no input boxes); Scan QR is there", () =>
+        {
+            f.S.SwitchToExhibitMode();
+            main.Navigate(PageKind.Profile);
+            Pump();
+            var profile = Page<ProfilePage>(main, PageKind.Profile);
+            bool noBoxes = new[] { "_bio", "_email", "_social", "_website" }.All(n => !Get<TextBox>(profile, n).Visible && Get<TextBox>(profile, n).ReadOnly);
+            bool text = Get<Label>(profile, "_socialView").Visible && Get<Label>(profile, "_socialView").Text == "instagram.com/mayasantos";
+            bool scan = Get<PillButton>(profile, "_scanQr").Visible && !Get<PillButton>(profile, "_generateQr").Visible;
+            Assert(f.S.SwitchToOwnerMode("1234").Succeeded);
+            Pump();
+            bool ownerBoxes = Get<TextBox>(profile, "_email").Visible && !Get<Label>(profile, "_emailView").Visible && !Get<PillButton>(profile, "_scanQr").Visible;
+            return noBoxes && text && scan && ownerBoxes;
+        });
+
         main.Close();
         Check("No unexpected errors were logged during the run", () =>
             !Directory.Exists(Path.Combine(Root, "harness-errors")) || Directory.GetFiles(Path.Combine(Root, "harness-errors")).Length == 0);
@@ -1048,7 +1109,7 @@ static class UiCheck
     static List<ExhibitCard> Cards(MainForm main)
     {
         var home = Page<HomePage>(main, PageKind.Home);
-        return Get<FlowLayoutPanel>(home, "_cards").Controls.OfType<ExhibitCard>().ToList();
+        return Get<Panel>(home, "_cards").Controls.OfType<ExhibitCard>().ToList();
     }
 
     static IEnumerable<Control> Descendants(Control root)
