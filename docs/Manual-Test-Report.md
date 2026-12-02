@@ -7,7 +7,7 @@ Checklist section 7 ("Manual checks"), run on 2026-11-29 against commit after Ph
 - **UI**: a scripted run of the real windows (`tests/Unarchived.App.UiChecks`). It opens the actual
   forms off-screen, types into their fields, clicks their buttons, answers dialogs by clicking the
   button a person would, and checks what the screen and the save files show afterwards.
-  Result: **63 / 63 passed** (50 from the checklist, 13 from the December changes list).
+  Result: **64 / 64 passed** (50 from the checklist, 14 from the December changes list).
 - **Unit**: covered by the automated rule tests (`tests/Unarchived.Core.Tests`, **306 passed**).
 - **App**: the real `Unarchived.exe` was launched and its windows read.
 - **Render**: every screen was rendered in light and dark mode, in Owner and Exhibit mode, with
@@ -84,7 +84,8 @@ minutes start a self-playing Showcase everything, and a real key press takes ove
 stays off in Owner mode and when its setting is off; closing the window in Exhibit mode asks for
 the PIN (Cancel keeps it open) and minimize is disabled; importing a camera JPEG fills its camera
 settings from EXIF, and Photo details' "Fill from photo" refills cleared fields without touching
-typed ones.
+typed ones; pages cross-fade and the fade cleans up after itself, and with Animations off every
+change is instant.
 
 Extra checks in the scripted run: rename to a blank or duplicate name shows the rule message;
 the Showcase goes photos → contact card → Most loved; Most loved shows its empty message;

@@ -122,6 +122,8 @@ public sealed class MainForm : ThemedForm, INavigator
             _saveTimer.Dispose();
         };
 
+        Motion.SetEnabled(service.Gallery.Settings.AnimationsEnabled);
+
         // Scale the window to the UI scale before any page is added (pages scale themselves as they're built).
         ApplyUiScale();
 
@@ -162,15 +164,27 @@ public sealed class MainForm : ThemedForm, INavigator
         foreach (var (k, item) in _nav)
             item.Selected = k == kind;
 
-        if (!_content.Controls.Contains(page))
+        if (_content.Controls.Contains(page))
+        {
+            page.OnNavigatedTo();
+            return;
+        }
+
+        void Swap()
         {
             _content.SuspendLayout();
             _content.Controls.Clear();
             _content.Controls.Add(page);
             ThemeManager.Apply(page);
             _content.ResumeLayout();
+            page.OnNavigatedTo();
         }
-        page.OnNavigatedTo();
+
+        // Fade from the old page to the new one (instant with animations off, or for the first page).
+        if (_content.Controls.Count > 0)
+            Crossfade.Swap(_content, Swap);
+        else
+            Swap();
     }
 
     private PageBase GetPage(PageKind kind)
@@ -346,8 +360,9 @@ public sealed class MainForm : ThemedForm, INavigator
         _saveTimer.Stop();
         _saveTimer.Start();
 
-        // Keep the palette in step with the saved setting, however it changed.
+        // Keep the palette and motion in step with the saved settings, however they changed.
         ThemeManager.SetDarkMode(_service.Gallery.Settings.DarkMode);
+        Motion.SetEnabled(_service.Gallery.Settings.AnimationsEnabled);
 
         // A new UI scale needs the window rebuilt at the new sizes.
         if (UiScale.Set(_service.Gallery.Settings.UiScalePercent))

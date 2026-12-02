@@ -27,9 +27,11 @@ public static class PhotoPainter
     /// Draws the frame background, then the photo fitted inside it. Returns false when the image
     /// was missing (and the placeholder was drawn).
     /// </summary>
+    /// <param name="opacity">0 to 1; below 1 the whole frame is drawn see-through (for cross-fades).</param>
     public static bool Draw(Graphics g, Rectangle frame, Image? image, int rotation, Color frameColor,
-        int radius = 0, string missingText = "File not found")
+        int radius = 0, string missingText = "File not found", float opacity = 1f)
     {
+        int alpha = (int)Math.Round(255 * Math.Clamp(opacity, 0f, 1f));
         GraphicsState state = g.Save();
         using GraphicsPath clip = Drawing.RoundedRect(frame, radius);
         if (radius > 0)
@@ -38,14 +40,14 @@ public static class PhotoPainter
         Palette p = ThemeManager.Current;
         if (image is null)
         {
-            using var grey = new SolidBrush(p.IsDark ? Color.FromArgb(58, 59, 64) : Color.FromArgb(214, 211, 204));
+            using var grey = new SolidBrush(Color.FromArgb(alpha, p.IsDark ? Color.FromArgb(58, 59, 64) : Color.FromArgb(214, 211, 204)));
             g.FillRectangle(grey, frame);
             Drawing.CenterText(g, missingText, Fonts.Label, p.IsDark ? Color.FromArgb(190, 190, 196) : Color.FromArgb(96, 94, 88), frame);
             g.Restore(state);
             return false;
         }
 
-        using (var back = new SolidBrush(frameColor))
+        using (var back = new SolidBrush(Color.FromArgb(alpha * frameColor.A / 255, frameColor)))
             g.FillRectangle(back, frame);
 
         bool sideways = rotation is 90 or 270;
@@ -59,7 +61,16 @@ public static class PhotoPainter
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.TranslateTransform(frame.X + frame.Width / 2f, frame.Y + frame.Height / 2f);
         g.RotateTransform(rotation);
-        g.DrawImage(image, -drawW / 2, -drawH / 2, drawW, drawH);
+        if (alpha >= 255)
+        {
+            g.DrawImage(image, -drawW / 2, -drawH / 2, drawW, drawH);
+        }
+        else
+        {
+            using var faded = Controls.Drawing.Faded(opacity);
+            g.DrawImage(image, new[] { new PointF(-drawW / 2, -drawH / 2), new PointF(drawW / 2, -drawH / 2), new PointF(-drawW / 2, drawH / 2) },
+                new RectangleF(0, 0, image.Width, image.Height), GraphicsUnit.Pixel, faded);
+        }
         g.Restore(state);
         return true;
     }

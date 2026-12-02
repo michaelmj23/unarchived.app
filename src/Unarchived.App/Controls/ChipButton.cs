@@ -9,7 +9,9 @@ namespace Unarchived.App.Controls;
 public class ChipButton : Button, IThemedControl, Theming.IAutoFit
 {
     private bool _selected;
-    private bool _hover;
+    private Animated? _hoverFade;
+
+    private Animated HoverFade => _hoverFade ??= new Animated(this);
 
     public ChipButton(string text)
     {
@@ -57,14 +59,14 @@ public class ChipButton : Button, IThemedControl, Theming.IAutoFit
 
     protected override void OnMouseEnter(EventArgs e)
     {
-        _hover = true;
+        HoverFade.To(1f, Motion.Fast);
         Invalidate();
         base.OnMouseEnter(e);
     }
 
     protected override void OnMouseLeave(EventArgs e)
     {
-        _hover = false;
+        HoverFade.To(0f, Motion.Fast);
         Invalidate();
         base.OnMouseLeave(e);
     }
@@ -79,7 +81,7 @@ public class ChipButton : Button, IThemedControl, Theming.IAutoFit
 
         Color accent = AccentOverride ?? p.Accent;
         var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-        Color fill = _selected ? Palette.Mix(behind, accent, p.IsDark ? 0.3 : 0.16) : _hover ? p.SurfaceAlt : behind;
+        Color fill = _selected ? Palette.Mix(behind, accent, p.IsDark ? 0.3 : 0.16) : Palette.Mix(behind, p.SurfaceAlt, HoverFade.Value);
         Color border = _selected ? accent : p.Border;
         using (var path = Drawing.RoundedRect(r, r.Height / 2))
         {

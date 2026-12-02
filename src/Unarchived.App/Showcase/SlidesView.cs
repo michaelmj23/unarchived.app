@@ -76,11 +76,7 @@ public sealed class SlidesView : Control
     }
 
     /// <summary>Back to the first photo (the self-playing showcase loops).</summary>
-    public void Restart()
-    {
-        _player.Restart();
-        Changed();
-    }
+    public void Restart() => Step(() => _player.Restart());
 
     public void Next()
     {
@@ -89,21 +85,12 @@ public sealed class SlidesView : Control
             PastEnd?.Invoke(this, EventArgs.Empty);
             return;
         }
-        _player.Next();
-        Changed();
+        Step(() => _player.Next());
     }
 
-    public void Previous()
-    {
-        _player.Previous();
-        Changed();
-    }
+    public void Previous() => Step(() => _player.Previous());
 
-    public void ShowLast()
-    {
-        _player.GoTo(_player.Count - 1);
-        Changed();
-    }
+    public void ShowLast() => Step(() => _player.GoTo(_player.Count - 1));
 
     /// <summary>Hearts the current photo (Exhibit mode only; the service enforces every rule).</summary>
     public void Heart()
@@ -119,6 +106,33 @@ public sealed class SlidesView : Control
             ShowToast(ex.Message);
         }
         Invalidate();
+    }
+
+    // ---- Cross-fade between photos ----
+
+    private Animated? _fade;
+    private Photo? _fromPhoto;
+    private Color _fromBackground;
+    private int _fromIndex;
+
+    private Animated Fade => _fade ??= new Animated(this, 1f);
+
+    /// <summary>Moves to another photo, fading from the one on screen (and its background) to the new one.</summary>
+    private void Step(Action move)
+    {
+        Photo? before = _player.Current;
+        Color background = CurrentBackground;
+        int index = _player.Index;
+        move();
+        if (!ReferenceEquals(before, _player.Current))
+        {
+            _fromPhoto = before;
+            _fromBackground = background;
+            _fromIndex = index;
+            Fade.Set(0f);
+            Fade.To(1f, Motion.Slow, () => _fromPhoto = null);
+        }
+        Changed();
     }
 
     private void Changed()
@@ -177,8 +191,7 @@ public sealed class SlidesView : Control
             CloseRequested?.Invoke(this, EventArgs.Empty);
         else if (_film.FindIndex(r => r.Contains(e.Location)) is int i and >= 0)
         {
-            _player.GoTo(i);
-            Changed();
+            Step(() => _player.GoTo(i));
         }
         base.OnMouseClick(e);
     }
@@ -191,7 +204,11 @@ public sealed class SlidesView : Control
         Photo? photo = _player.Current;
         Exhibit? exhibit = _exhibitOf(photo);
         ShowcaseColors colors = ColorsFor(photo);
+        float fade = Fade.Value;
+        bool fading = _fromPhoto is not null && fade < 1f;
         Color bg = colors.BackgroundFor(photo);
+        if (fading)
+            bg = Palette.Mix(_fromBackground, bg, fade);
         Color text = ShowcaseColors.TextOn(bg);
         Color muted = ShowcaseColors.MutedOn(bg);
         Color accent = colors.VisibleAccentOn(bg);
@@ -207,8 +224,17 @@ public sealed class SlidesView : Control
         for (int i = 0; i < count; i++)
         {
             var r = new RectangleF(margin + i * (seg + gap), 18 * u, seg, 4 * u);
-            Color c = i <= _player.Index ? accent : Palette.Mix(bg, text, 0.22);
-            Drawing.FillPill(g, r, c);
+            Color off = Palette.Mix(bg, text, 0.22);
+            bool forward = !fading || _fromIndex < _player.Index;
+            if (i == _player.Index && fading && forward && i > _fromIndex)
+            {
+                // The new segment fills from left to right as the photo fades in.
+                Drawing.FillPill(g, r, off);
+                if (fade > 0.02f)
+                    Drawing.FillPill(g, new RectangleF(r.X, r.Y, Math.Max(r.Height, r.Width * fade), r.Height), accent);
+                continue;
+            }
+            Drawing.FillPill(g, r, i <= _player.Index ? accent : off);
         }
 
         // Header.
@@ -236,7 +262,13 @@ public sealed class SlidesView : Control
         var area = new Rectangle(margin + 90 * u, 76 * u, Width - (margin + 90 * u) * 2, Height - 76 * u - filmHeight - 40 * u);
         Rectangle frame = PhotoPainter.FourByThree(area);
         Image? image = photo is null ? null : ImageCache.Get(photo.FilePath, ImageCache.Display);
-        PhotoPainter.Draw(g, frame, image, photo?.Rotation ?? 0, Palette.Mix(bg, Color.Black, 0.15), 14 * u);
+        Color frameColor = Palette.Mix(bg, Color.Black, 0.15);
+        if (fading)
+        {
+            Image? fromImage = ImageCache.Get(_fromPhoto!.FilePath, ImageCache.Display);
+            PhotoPainter.Draw(g, frame, fromImage, _fromPhoto.Rotation, frameColor, 14 * u);
+        }
+        PhotoPainter.Draw(g, frame, image, photo?.Rotation ?? 0, frameColor, 14 * u, opacity: fading ? fade : 1f);
 
         // Arrows.
         int arrow = 48 * u;

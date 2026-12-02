@@ -539,7 +539,9 @@ static class UiCheck
             Pump(1300);
             bool stillOpen = sc.Visible;
             f.Clock.Advance(2);
-            Pump(1300);
+            // The idle check runs once a second; give it room on a busy PC.
+            for (int waited = 0; sc.Visible && waited < 4000; waited += 100)
+                Pump(100);
             return stillOpen && !sc.Visible && sc.Outcome == ShowcaseOutcome.TimedOut;
         });
 
@@ -1093,6 +1095,42 @@ static class UiCheck
         main.Close();
         main = f.NewMain();
         street = f.S.Gallery.Exhibits.First(x => x.Id == street.Id);
+
+        // ---------- Changes list (Phase 12): animations ----------
+
+        Check("Animations: pages cross-fade and clean up after themselves; with Animations off, changes are instant", () =>
+        {
+            Motion.SystemOverride = true; // don't depend on this PC's Windows animation setting
+            try
+            {
+                var content = Get<Panel>(main, "_content");
+                bool Fading() => content.Controls.Cast<Control>().Any(c => c.GetType().Name == "FadeOverlay");
+
+                f.S.SetAnimationsEnabled(true);
+                Pump();
+                main.Navigate(PageKind.Home);
+                Pump(400);
+                main.Navigate(PageKind.Profile);
+                bool fadedIn = Fading();
+                Pump(500);
+                bool cleaned = !Fading() && main.CurrentPage == PageKind.Profile;
+
+                main.Navigate(PageKind.Settings);
+                Pump();
+                Get<ToggleSwitch>(Page<SettingsPage>(main, PageKind.Settings), "_animations").Checked = false;
+                Pump();
+                bool off = !Motion.Enabled && !f.S.Gallery.Settings.AnimationsEnabled;
+                main.Navigate(PageKind.Home);
+                bool instant = !Fading();
+                f.S.SetAnimationsEnabled(true);
+                Pump();
+                return fadedIn && cleaned && off && instant && Motion.Enabled;
+            }
+            finally
+            {
+                Motion.SystemOverride = null;
+            }
+        });
 
         main.Close();
         Check("No unexpected errors were logged during the run", () =>

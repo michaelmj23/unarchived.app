@@ -164,7 +164,16 @@ public sealed class ShowcaseForm : Form
 
     // ---- Stages ----
 
+    /// <summary>Switches between photos, contact card and Most loved, fading between them.</summary>
     private void ShowStage(Control stage)
+    {
+        if (_stage is null || !IsHandleCreated)
+            SwapStage(stage);
+        else
+            Crossfade.Swap(this, () => SwapStage(stage), Motion.Slow);
+    }
+
+    private void SwapStage(Control stage)
     {
         SuspendLayout();
         if (_stage is not null && _stage != _slides)

@@ -63,4 +63,27 @@ internal static class Drawing
 
     /// <summary>Scales a design size (at 96 DPI) to the control's current DPI.</summary>
     public static int Scale(Control c, int value) => Theming.UiScale.Px(c, value);
+
+    /// <summary>Draws an image at an opacity from 0 (invisible) to 1 (solid), for cross-fades.</summary>
+    public static void DrawFaded(Graphics g, Image image, Rectangle dest, float opacity)
+    {
+        if (opacity >= 0.999f)
+        {
+            g.DrawImage(image, dest);
+            return;
+        }
+        if (opacity <= 0.001f)
+            return;
+        using var attributes = Faded(opacity);
+        g.DrawImage(image, dest, 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, attributes);
+    }
+
+    /// <summary>Image attributes that draw at the given opacity.</summary>
+    public static System.Drawing.Imaging.ImageAttributes Faded(float opacity)
+    {
+        var matrix = new System.Drawing.Imaging.ColorMatrix { Matrix33 = Math.Clamp(opacity, 0f, 1f) };
+        var attributes = new System.Drawing.Imaging.ImageAttributes();
+        attributes.SetColorMatrix(matrix);
+        return attributes;
+    }
 }

@@ -52,6 +52,7 @@ internal static class Program
         GalleryService service = startup.Service;
         ThemeManager.SetDarkMode(service.Gallery.Settings.DarkMode);
         UiScale.Set(service.Gallery.Settings.UiScalePercent);
+        Motion.SetEnabled(service.Gallery.Settings.AnimationsEnabled);
 
         if (startup.Load.BackupPath is string backup)
         {

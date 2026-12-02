@@ -43,12 +43,10 @@ public sealed class PhotoViewerForm : Form
                 Close();
                 break;
             case Keys.Left:
-                _player.Previous();
-                Invalidate();
+                Step(() => _player.Previous());
                 break;
             case Keys.Right:
-                _player.Next();
-                Invalidate();
+                Step(() => _player.Next());
                 break;
         }
         base.OnKeyDown(e);
@@ -71,11 +69,30 @@ public sealed class PhotoViewerForm : Form
         if (_close.Contains(e.Location))
             Close();
         else if (_prev.Contains(e.Location))
-            _player.Previous();
+            Step(() => _player.Previous());
         else if (_next.Contains(e.Location))
-            _player.Next();
+            Step(() => _player.Next());
         Invalidate();
         base.OnMouseClick(e);
+    }
+
+    private Theming.Animated? _fade;
+    private Photo? _fromPhoto;
+
+    private Theming.Animated Fade => _fade ??= new Theming.Animated(this, 1f);
+
+    /// <summary>Moves to another photo, fading from the one on screen.</summary>
+    private void Step(Action move)
+    {
+        Photo? before = _player.Current;
+        move();
+        if (!ReferenceEquals(before, _player.Current))
+        {
+            _fromPhoto = before;
+            Fade.Set(0f);
+            Fade.To(1f, Theming.Motion.Normal, () => _fromPhoto = null);
+        }
+        Invalidate();
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -101,8 +118,14 @@ public sealed class PhotoViewerForm : Form
         var area = new Rectangle(120 * u, 80 * u, Width - 240 * u, Height - 140 * u);
         Rectangle frame = PhotoPainter.FourByThree(area);
         Image? image = photo is null || _isMissing(photo) ? null : ImageCache.Get(photo.FilePath, ImageCache.Display);
+        bool fading = _fromPhoto is not null && Fade.Value < 1f;
+        if (fading)
+        {
+            Image? fromImage = _isMissing(_fromPhoto!) ? null : ImageCache.Get(_fromPhoto!.FilePath, ImageCache.Display);
+            PhotoPainter.Draw(g, frame, fromImage, _fromPhoto!.Rotation, Color.FromArgb(24, 24, 27), 8 * u);
+        }
         PhotoPainter.Draw(g, frame, image, photo?.Rotation ?? 0, Color.FromArgb(24, 24, 27), 8 * u,
-            photo is null ? "No photos" : "File not found");
+            photo is null ? "No photos" : "File not found", opacity: fading ? Fade.Value : 1f);
 
         // Arrows.
         int size = 48 * u;

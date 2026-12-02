@@ -18,7 +18,9 @@ public enum PillStyle
 /// <summary>A rounded pill button. Keeps the normal Button behavior (keyboard, AcceptButton, accessibility).</summary>
 public class PillButton : Button, IThemedControl, Theming.IAutoFit
 {
-    private bool _hover;
+    private Animated? _hoverFade;
+
+    private Animated HoverFade => _hoverFade ??= new Animated(this);
     private bool _pressed;
     private PillStyle _style = PillStyle.Secondary;
     private Color? _accentOverride;
@@ -80,14 +82,14 @@ public class PillButton : Button, IThemedControl, Theming.IAutoFit
 
     protected override void OnMouseEnter(EventArgs e)
     {
-        _hover = true;
+        HoverFade.To(1f, Motion.Fast);
         Invalidate();
         base.OnMouseEnter(e);
     }
 
     protected override void OnMouseLeave(EventArgs e)
     {
-        _hover = false;
+        HoverFade.To(0f, Motion.Fast);
         _pressed = false;
         Invalidate();
         base.OnMouseLeave(e);
@@ -137,9 +139,10 @@ public class PillButton : Button, IThemedControl, Theming.IAutoFit
         {
             fill = Palette.Mix(fill, p.MutedText, 0.25);
         }
-        else if (_hover)
+        else if (HoverFade.Value > 0.001f)
         {
-            fill = _style == PillStyle.Secondary ? p.SurfaceAlt : Palette.Mix(fill, p.MutedText, 0.15);
+            Color hover = _style == PillStyle.Secondary ? p.SurfaceAlt : Palette.Mix(fill, p.MutedText, 0.15);
+            fill = Palette.Mix(fill, hover, HoverFade.Value);
         }
 
         var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);

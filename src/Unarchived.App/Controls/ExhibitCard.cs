@@ -13,7 +13,9 @@ public sealed class ExhibitCard : Control, IThemedControl
     private const int Pad = 12;
     private readonly PillButton _start;
     private ExhibitSummary _summary;
-    private bool _hover;
+    private Animated? _hoverFade;
+
+    private Animated HoverFade => _hoverFade ??= new Animated(this);
 
     public ExhibitCard(ExhibitSummary summary)
     {
@@ -62,14 +64,14 @@ public sealed class ExhibitCard : Control, IThemedControl
 
     protected override void OnMouseEnter(EventArgs e)
     {
-        _hover = true;
+        HoverFade.To(1f, Motion.Fast);
         Invalidate();
         base.OnMouseEnter(e);
     }
 
     protected override void OnMouseLeave(EventArgs e)
     {
-        _hover = false;
+        HoverFade.To(0f, Motion.Fast);
         Invalidate();
         base.OnMouseLeave(e);
     }
@@ -118,7 +120,7 @@ public sealed class ExhibitCard : Control, IThemedControl
 
         int pad = Drawing.Scale(this, Pad);
         var card = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-        Color border = Focused && ShowFocusCues ? p.Accent : _hover ? p.MutedText : p.Border;
+        Color border = Focused && ShowFocusCues ? p.Accent : Palette.Mix(p.Border, p.MutedText, HoverFade.Value);
         Drawing.FillPill(g, card, p.Surface, border, Drawing.Scale(this, 14));
 
         var cover = new Rectangle(pad, pad, Width - pad * 2, (Width - pad * 2) * 3 / 4);

@@ -32,8 +32,23 @@ public class PhotoFrame : Control, IThemedControl
     /// <summary>The placeholder text when the file is gone.</summary>
     public string MissingText { get; set; } = "File not found";
 
+    private Animated? _fade;
+    private string? _fromPath;
+    private int _fromRotation;
+
+    private Animated Fade => _fade ??= new Animated(this, 1f);
+
+    /// <summary>Shows a photo, cross-fading from the one shown before (Most loved, Rotate in Photo details).</summary>
     public void SetPhoto(string? path, int rotation)
     {
+        bool changed = path != _path || rotation != _rotation;
+        if (changed && _path is not null)
+        {
+            _fromPath = _path;
+            _fromRotation = _rotation;
+            Fade.Set(0f);
+            Fade.To(1f, Motion.Normal, () => _fromPath = null);
+        }
         _path = path;
         _rotation = rotation;
         Invalidate();
@@ -50,8 +65,14 @@ public class PhotoFrame : Control, IThemedControl
 
         Rectangle frame = PhotoPainter.FourByThree(ClientRectangle);
         Image? image = _path is null ? null : ImageCache.Get(_path, ImageSize);
+        bool fading = _fromPath is not null && Fade.Value < 1f;
+        if (fading)
+        {
+            PhotoPainter.Draw(g, frame, ImageCache.Get(_fromPath, ImageSize), _fromRotation, FrameColor ?? p.SurfaceAlt,
+                Drawing.Scale(this, Radius), MissingText);
+        }
         PhotoPainter.Draw(g, frame, image, _rotation, FrameColor ?? p.SurfaceAlt, Drawing.Scale(this, Radius),
-            _path is null ? "No photo" : MissingText);
+            _path is null ? "No photo" : MissingText, opacity: fading ? Fade.Value : 1f);
 
         if (CornerTag is not null)
             DrawTag(g, CornerTag, new Point(frame.X + Drawing.Scale(this, 12), frame.Y + Drawing.Scale(this, 12)), alignRight: false, bottom: false);

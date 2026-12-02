@@ -7,7 +7,9 @@ namespace Unarchived.App.Controls;
 public class NavItem : Control, IThemedControl
 {
     private bool _selected;
-    private bool _hover;
+    private Animated? _hoverFade;
+
+    private Animated HoverFade => _hoverFade ??= new Animated(this);
 
     private readonly Font? _letterFont;
 
@@ -45,14 +47,14 @@ public class NavItem : Control, IThemedControl
 
     protected override void OnMouseEnter(EventArgs e)
     {
-        _hover = true;
+        HoverFade.To(1f, Motion.Fast);
         Invalidate();
         base.OnMouseEnter(e);
     }
 
     protected override void OnMouseLeave(EventArgs e)
     {
-        _hover = false;
+        HoverFade.To(0f, Motion.Fast);
         Invalidate();
         base.OnMouseLeave(e);
     }
@@ -95,8 +97,8 @@ public class NavItem : Control, IThemedControl
         var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
         if (_selected)
             Drawing.FillPill(g, r, p.Selection, radius: Drawing.Scale(this, 10));
-        else if (_hover)
-            Drawing.FillPill(g, r, Palette.Mix(Drawing.BackgroundBehind(this), p.Text, 0.06), radius: Drawing.Scale(this, 10));
+        else if (HoverFade.Value > 0.001f)
+            Drawing.FillPill(g, r, Palette.Mix(Drawing.BackgroundBehind(this), p.Text, 0.06 * HoverFade.Value), radius: Drawing.Scale(this, 10));
 
         if (Focused && ShowFocusCues)
         {
