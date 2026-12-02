@@ -257,6 +257,7 @@ public sealed class GalleryService
 
                 var photo = PhotoFactory.Create(imports[i].Type, s.CopyPath, s.ContentHash, PhotoRules.ImportTitle(null, s.SourcePath));
                 photo.DominantColors = s.DominantColors;
+                photo.Camera = s.Camera; // from the file's EXIF data, if it has any
                 created.Add(photo);
             }
 
@@ -342,6 +343,7 @@ public sealed class GalleryService
         {
             exhibit.ReplacePhotoFile(photo, stored.CopyPath, stored.ContentHash);
             photo.DominantColors = stored.DominantColors;
+            photo.Camera = photo.Camera.FillBlanksFrom(stored.Camera); // never overwrites typed values
             Save();
         }
         catch
@@ -370,6 +372,29 @@ public sealed class GalleryService
     public void AddPhotoTag(Photo photo, string? tag) => EditPhoto(photo, p => p.AddTag(tag));
 
     public void RemovePhotoTag(Photo photo, string? tag) => EditPhoto(photo, p => p.RemoveTag(tag));
+
+    /// <summary>
+    /// Photo details → "Fill from photo": reads the camera settings from the photo's EXIF data and
+    /// fills only the fields that are still blank. Returns how many fields were filled (0 when the
+    /// file has nothing new to add).
+    /// </summary>
+    public int FillCameraFromFile(Photo photo)
+    {
+        EnsureOwner();
+        ExhibitOf(photo);
+        if (IsMissing(photo))
+            throw new RuleViolationException(RuleMessages.PhotoUnavailable);
+
+        CameraSettings fromFile = Imaging.ExifReader.ReadCamera(File.ReadAllBytes(photo.FilePath));
+        CameraSettings merged = photo.Camera.FillBlanksFrom(fromFile);
+        int filled = merged.FilledCount - photo.Camera.FilledCount;
+        if (filled > 0)
+        {
+            photo.Camera = merged;
+            Save();
+        }
+        return filled;
+    }
 
     /// <summary>Turns the photo 90 degrees clockwise. Saved with the photo; the file never changes.</summary>
     public void RotatePhoto(Photo photo) => EditPhoto(photo, p => p.Rotate());

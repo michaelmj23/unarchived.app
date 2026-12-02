@@ -16,7 +16,11 @@ public sealed record StoredPhoto(
     string CopyPath,
     string ContentHash,
     bool IsNewCopy,
-    IReadOnlyList<string> DominantColors);
+    IReadOnlyList<string> DominantColors)
+{
+    /// <summary>Camera settings read from the file's EXIF data (blank when it has none).</summary>
+    public CameraSettings Camera { get; init; } = CameraSettings.Empty;
+}
 
 /// <summary>
 /// The Photos folder (checklist 3.5). Each imported photo is stored as an exact byte-for-byte copy
@@ -134,10 +138,11 @@ public sealed class PhotoStore
 
         string hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         IReadOnlyList<string> colors = ReadColors(bytes, name);
+        CameraSettings camera = ExifReader.ReadCamera(bytes);
 
         string? existing = FindCopy(hash);
         if (existing is not null)
-            return new StoredPhoto(sourcePath, existing, hash, IsNewCopy: false, colors);
+            return new StoredPhoto(sourcePath, existing, hash, IsNewCopy: false, colors) { Camera = camera };
 
         string ext = PhotoRules.GetExtension(sourcePath).ToLowerInvariant();
         string copyPath = Path.Combine(Folder, $"{Guid.NewGuid():N}{ext}");
@@ -160,7 +165,7 @@ public sealed class PhotoStore
         }
 
         Remember(hash, copyPath);
-        return new StoredPhoto(sourcePath, copyPath, hash, IsNewCopy: true, colors);
+        return new StoredPhoto(sourcePath, copyPath, hash, IsNewCopy: true, colors) { Camera = camera };
     }
 
     private IReadOnlyList<string> ReadColors(byte[] bytes, string name)

@@ -1064,6 +1064,36 @@ static class UiCheck
             return noMinimize && stillOpen && closed && ownerCloses;
         });
 
+        // ---------- Changes list (Phase 11): camera settings from EXIF ----------
+
+        Check("Importing a camera JPEG fills its camera settings; Fill from photo restores cleared ones", () =>
+        {
+            street = f.S.Gallery.Exhibits.First(x => x.Id == street.Id);
+            string jpeg = CameraJpeg(Path.Combine(f.Originals, "from-camera.jpg"));
+            Expect("Add 1 photo", d => Click(d, "Add photos"));
+            PhotoFlows.ImportPhotos(main, f.S, street, [jpeg]);
+            Photo p = street.Photos[^1];
+            using (var details = new PhotoDetailsForm(f.S, street, p))
+            {
+                Show(details);
+                bool shown = Get<TextBox>(details, "_aperture").Text == "f/1.8" && Get<TextBox>(details, "_iso").Text == "800"
+                    && Get<TextBox>(details, "_shutter").Text == "1/60s" && Get<TextBox>(details, "_focal").Text == "35mm";
+                f.S.SetPhotoCamera(p, "f/2", "", "", "");
+                SetText(details, "_aperture", "f/2");
+                SetText(details, "_iso", "");
+                SetText(details, "_shutter", "");
+                SetText(details, "_focal", "");
+                Click(details, "Fill from photo");
+                bool filled = Get<TextBox>(details, "_aperture").Text == "f/2" && Get<TextBox>(details, "_iso").Text == "800"
+                    && Get<TextBox>(details, "_focal").Text == "35mm" && Get<Label>(details, "_cameraNote").Text == "Filled 3 settings from the photo.";
+                if (!shown || !filled) return false;
+            }
+            return f.Restart().Gallery.Exhibits.SelectMany(e => e.Photos).First(x => x.Id == street.Photos[^1].Id).Camera.Summary() == "f/2 | ISO 800 | 1/60s | 35mm";
+        });
+        main.Close();
+        main = f.NewMain();
+        street = f.S.Gallery.Exhibits.First(x => x.Id == street.Id);
+
         main.Close();
         Check("No unexpected errors were logged during the run", () =>
             !Directory.Exists(Path.Combine(Root, "harness-errors")) || Directory.GetFiles(Path.Combine(Root, "harness-errors")).Length == 0);
@@ -1158,6 +1188,31 @@ static class UiCheck
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    /// <summary>A JPEG with f/1.8, ISO 800, 1/60s and 35mm in its EXIF data, like a camera writes.</summary>
+    static string CameraJpeg(string path)
+    {
+        static PropertyItem Item(int id, short type, byte[] value)
+        {
+            var item = (PropertyItem)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(PropertyItem));
+            item.Id = id;
+            item.Type = type;
+            item.Len = value.Length;
+            item.Value = value;
+            return item;
+        }
+        static byte[] Rational(uint num, uint den) => [.. BitConverter.GetBytes(num), .. BitConverter.GetBytes(den)];
+
+        using var bmp = new Bitmap(320, 240);
+        using (var g = Graphics.FromImage(bmp))
+            g.Clear(Color.FromArgb(Random.Shared.Next(256), Random.Shared.Next(256), Random.Shared.Next(256)));
+        bmp.SetPropertyItem(Item(0x829D, 5, Rational(18, 10)));
+        bmp.SetPropertyItem(Item(0x829A, 5, Rational(1, 60)));
+        bmp.SetPropertyItem(Item(0x920A, 5, Rational(35, 1)));
+        bmp.SetPropertyItem(Item(0x8827, 3, BitConverter.GetBytes((ushort)800)));
+        bmp.Save(path, ImageFormat.Jpeg);
+        return path;
+    }
 
     static void Assert(bool condition)
     {

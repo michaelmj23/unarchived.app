@@ -5,8 +5,9 @@ using Unarchived.Core.Rules;
 namespace Unarchived.Core.Models;
 
 /// <summary>
-/// Camera settings typed in by the owner. Blank means unknown. The app never reads EXIF data,
-/// so there is no "source" field. Instances are immutable; create them with <see cref="Parse"/>.
+/// A photo's camera settings. Blank means unknown. They are filled in from the photo's EXIF data
+/// when it is imported (see <see cref="FromFile"/>) and can always be typed over by the owner.
+/// Instances are immutable; create them with <see cref="Parse"/> or <see cref="FromFile"/>.
 /// </summary>
 public sealed partial class CameraSettings
 {
@@ -54,6 +55,52 @@ public sealed partial class CameraSettings
     /// </summary>
     public static CameraSettings Parse(string? aperture, string? iso, string? shutterSpeed, string? focalLength) =>
         new(ParseAperture(aperture), ParseIso(iso), ParseShutter(shutterSpeed), ParseFocalLength(focalLength));
+
+    /// <summary>
+    /// Settings read from a photo file. Unlike <see cref="Parse"/>, a value that doesn't pass the
+    /// rules (for example ISO 0) is left blank instead of rejected, so one odd value never blocks
+    /// the others.
+    /// </summary>
+    public static CameraSettings FromFile(string? aperture, string? iso, string? shutterSpeed, string? focalLength) =>
+        new(OrBlank(() => ParseAperture(aperture)),
+            OrNull(() => ParseIso(iso)),
+            OrBlank(() => ParseShutter(shutterSpeed)),
+            OrBlank(() => ParseFocalLength(focalLength)));
+
+    /// <summary>These settings, with every blank field taken from <paramref name="other"/>.</summary>
+    public CameraSettings FillBlanksFrom(CameraSettings other) => new(
+        Aperture.Length > 0 ? Aperture : other.Aperture,
+        Iso ?? other.Iso,
+        ShutterSpeed.Length > 0 ? ShutterSpeed : other.ShutterSpeed,
+        FocalLength.Length > 0 ? FocalLength : other.FocalLength);
+
+    /// <summary>How many of the four fields are filled in.</summary>
+    public int FilledCount =>
+        (Aperture.Length > 0 ? 1 : 0) + (Iso is null ? 0 : 1) + (ShutterSpeed.Length > 0 ? 1 : 0) + (FocalLength.Length > 0 ? 1 : 0);
+
+    private static string OrBlank(Func<string> parse)
+    {
+        try
+        {
+            return parse();
+        }
+        catch (InvalidPhotoException)
+        {
+            return "";
+        }
+    }
+
+    private static int? OrNull(Func<int?> parse)
+    {
+        try
+        {
+            return parse();
+        }
+        catch (InvalidPhotoException)
+        {
+            return null;
+        }
+    }
 
     public static string ParseAperture(string? value)
     {

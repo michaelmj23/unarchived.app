@@ -7,7 +7,7 @@ Checklist section 7 ("Manual checks"), run on 2026-11-29 against commit after Ph
 - **UI**: a scripted run of the real windows (`tests/Unarchived.App.UiChecks`). It opens the actual
   forms off-screen, types into their fields, clicks their buttons, answers dialogs by clicking the
   button a person would, and checks what the screen and the save files show afterwards.
-  Result: **62 / 62 passed** (50 from the checklist, 12 from the December changes list).
+  Result: **63 / 63 passed** (50 from the checklist, 13 from the December changes list).
 - **Unit**: covered by the automated rule tests (`tests/Unarchived.Core.Tests`, **306 passed**).
 - **App**: the real `Unarchived.exe` was launched and its windows read.
 - **Render**: every screen was rendered in light and dark mode, in Owner and Exhibit mode, with
@@ -36,7 +36,7 @@ dotnet run --project tests/Unarchived.App.UiChecks -- "$env:TEMP\unarchived-uich
 | 10 | Exhibit mode: no edit controls work anywhere (incl. Profile); hearting works; restart opens Owner mode | UI + Unit | Pass |
 | 11 | Dark mode survives a restart; every screen readable | UI + Render | Pass |
 | 12 | Custom theme survives a restart | UI | Pass |
-| 13 | Invalid camera values ("1.8", "abc"): correct messages, nothing saved | UI | Pass |
+| 13 | Invalid camera values ("1.8", "abc"): correct messages, nothing saved | UI | Pass (see note 3) |
 | 14 | PIN set on first launch; switching to Owner asks for it; wrong refused; 3 wrong lock 60 s | UI | Pass |
 | 15 | Forgot PIN: wrong answer refused; 3 wrong lock 60 s; correct answer shows the PIN; no data removed | UI | Pass |
 | 16 | Move or delete the original after import: the exhibit still shows the photo | UI | Pass |
@@ -82,7 +82,9 @@ profile and cropping saves only the chosen square, leaving the original untouche
 Showcase plays every exhibit and ends with Most loved across all exhibits; in Exhibit mode two idle
 minutes start a self-playing Showcase everything, and a real key press takes over; the attract loop
 stays off in Owner mode and when its setting is off; closing the window in Exhibit mode asks for
-the PIN (Cancel keeps it open) and minimize is disabled.
+the PIN (Cancel keeps it open) and minimize is disabled; importing a camera JPEG fills its camera
+settings from EXIF, and Photo details' "Fill from photo" refills cleared fields without touching
+typed ones.
 
 Extra checks in the scripted run: rename to a blank or duplicate name shows the rule message;
 the Showcase goes photos → contact card → Most loved; Most loved shows its empty message;
@@ -106,6 +108,10 @@ errors were written to the error log during the run.
    dotnet run --project tools/Unarchived.SaveFileTool -- encrypt
    ```
 
+3. The checklist's section 3.6 also says "No EXIF reading is performed". That was reversed by the
+   December changes list (README decision 7): camera settings are now read from EXIF on import.
+   The rule checks for typed values are unchanged and still pass.
+
 ## Still needs a person
 
 These were not (or cannot be) checked by script. Worth doing once before the demo:
@@ -118,6 +124,8 @@ These were not (or cannot be) checked by script. Worth doing once before the dem
 - **The file pickers** (Add photos, Relink, Replace, Change photo, Save QR as image). These are
   Windows dialogs the script can't click; the code behind them was exercised directly.
 - **Real camera or phone photos.** The run used generated JPG/PNG files. Phone photos that look
-  sideways are expected: the app never reads EXIF, so use Rotate (checklist decision).
+  sideways are expected: the app reads camera settings from EXIF but not the orientation, so use
+  Rotate. Check that the camera settings are filled in from your camera's JPEGs (phones and most
+  cameras store them; edited exports sometimes strip them).
 - **A look at every screen at your screen's size and scaling**, especially if Windows display
   scaling is above 100%.

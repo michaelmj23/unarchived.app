@@ -29,6 +29,9 @@ public sealed class PhotoDetailsForm : ThemedForm
     private readonly FlowLayoutPanel _tags;
     private readonly TextBox _newTag = Box(Limits.TagMax + 1, "new tag");
     private readonly Dictionary<string, Label> _errors = [];
+    private readonly PillButton _fillCamera = new() { Text = "Fill from photo", Style = PillStyle.Secondary, Height = 30, Anchor = AnchorStyles.Right, Margin = new Padding(0, 2, 0, 4) };
+    private const string CameraHint = "Filled in from the photo when it has camera data. You can change any of them; blank means unknown.";
+    private readonly Label _cameraNote = new Label { Text = CameraHint, AutoSize = true, Font = Fonts.Small, Margin = new Padding(0, 4, 0, 0) }.WithRole(ThemeRole.Muted);
 
     public PhotoDetailsForm(GalleryService service, Exhibit exhibit, Photo photo)
     {
@@ -104,7 +107,15 @@ public sealed class PhotoDetailsForm : ThemedForm
         Row(Stretch(_caption));
         Row(ErrorLabel(Fields.Caption));
 
-        Row(FieldLabel("Camera settings"));
+        // "Camera settings" with a "Fill from photo" button for photos imported before EXIF reading.
+        var cameraHeader = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
+        cameraHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        cameraHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        cameraHeader.Controls.Add(FieldLabel("Camera settings"), 0, 0);
+        _fillCamera.FitToText(130);
+        _fillCamera.Click += (_, _) => FillCameraFromPhoto();
+        cameraHeader.Controls.Add(_fillCamera, 1, 0);
+        Row(cameraHeader);
         var camera = new TableLayoutPanel { ColumnCount = 4, Dock = DockStyle.Top, AutoSize = true, Margin = Padding.Empty };
         for (int i = 0; i < 4; i++)
             camera.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
@@ -117,7 +128,7 @@ public sealed class PhotoDetailsForm : ThemedForm
             camera.Controls.Add(cameraFields[i].Box, i, 1);
         }
         Row(camera);
-        Row(new Label { Text = "Typed in by you. Blank means unknown.", AutoSize = true, Font = Fonts.Small, Margin = new Padding(0, 4, 0, 0) }.WithRole(ThemeRole.Muted));
+        Row(_cameraNote);
         Row(ErrorLabel("Camera"));
 
         Row(FieldLabel("Tags"));
@@ -215,6 +226,9 @@ public sealed class PhotoDetailsForm : ThemedForm
     private void RefreshPhoto()
     {
         _preview.SetPhoto(_photo.FilePath, _photo.Rotation);
+        bool missing = _service.IsMissing(_photo);
+        _fillCamera.Enabled = !missing;
+        DisabledTips.Set(_fillCamera, missing ? "The photo's file is missing. Relink it first." : null);
         _preview.CornerTag = _photo.TypeLabel;
         _preview.Invalidate();
         Text = $"Photo details - {_photo.Title}";
@@ -289,6 +303,25 @@ public sealed class PhotoDetailsForm : ThemedForm
             UiErrors.Report(this, ex, "Saving photo details");
             return false;
         }
+    }
+
+    /// <summary>Reads the photo's camera data and fills only the blank fields.</summary>
+    private void FillCameraFromPhoto()
+    {
+        SaveCamera(); // keep anything typed first
+        int filled = 0;
+        if (!UiErrors.Run(this, () => filled = _service.FillCameraFromFile(_photo), "Reading camera settings"))
+            return;
+        _aperture.Text = _photo.Camera.Aperture;
+        _iso.Text = _photo.Camera.Iso?.ToString() ?? "";
+        _shutter.Text = _photo.Camera.ShutterSpeed;
+        _focal.Text = _photo.Camera.FocalLength;
+        _cameraNote.Text = filled switch
+        {
+            0 => "Nothing to add: this photo has no camera data for the blank fields.",
+            1 => "Filled 1 setting from the photo.",
+            _ => $"Filled {filled} settings from the photo.",
+        };
     }
 
     private bool SaveCamera()

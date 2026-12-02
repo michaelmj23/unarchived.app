@@ -63,3 +63,13 @@ click **More info**, then **Run anyway**.
 4. Each Home card has its own Start showcase action; the sidebar Showcase item opens the last viewed exhibit.
 5. The 3-second heart cooldown is app-wide, not per photo.
 6. In Exhibit mode, the Profile photo count leaves out photos inside hidden exhibits.
+
+## Changes to checklist decisions (December changes list)
+
+7. **Camera settings are read from EXIF.** The checklist decided "entered manually only; the app never
+   reads EXIF data". The December changes list asked for automatic camera settings, so on import
+   the app now fills aperture, ISO, shutter and focal length from the photo's EXIF data. Values
+   that break the rules are left blank, Replace/Relink fill only blank fields, Photo details has a
+   "Fill from photo" button, and every value can still be typed over. Orientation is still not
+   read (sideways photos use Rotate). *Confirm this change with the instructor.*
+8. **The sidebar Showcase plays every exhibit**, not one exhibit (exhibit cards still play one).
