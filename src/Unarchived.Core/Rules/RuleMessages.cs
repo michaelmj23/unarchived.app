@@ -73,7 +73,14 @@ public static class RuleMessages
     public static readonly string SpecialtyTooLong = $"Each specialty can be at most {Limits.SpecialtyMax} characters.";
     public const string EmailInvalid = "Enter an email address like name@example.com.";
     public const string SocialLinkInvalid = "Enter a valid web address for your social media link, like instagram.com/yourname.";
-    public const string WebsiteInvalid = "Enter a valid web address for your website, like yourname.com.";
+    public const string WebsiteInvalid = "Enter a real web address for your website, like yourname.com or yourname.photo.";
+
+    public static readonly string SocialLinkUnknownSite =
+        $"Use a link to your profile on {SocialSites.NameList}. Put any other site in Website.";
+
+    /// <summary>A link to the right site, but to a post or the home page instead of a profile.</summary>
+    public static string SocialLinkNotProfile(string site, string example) =>
+        $"That's a {site} link, but not to a profile. Use your profile link, like {example}.";
 }
 
 /// <summary>Length and range limits from the checklist (section 3.2).</summary>

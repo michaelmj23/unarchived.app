@@ -105,6 +105,23 @@ public sealed class Photographer
 
     public string DisplayName => IsSaved ? _name : PlaceholderName;
 
+    /// <summary>
+    /// Puts back the links from the save file. A link saved before the rules got stricter (Phase 15)
+    /// is kept as it was instead of failing the whole load; <see cref="SocialLinkProblem"/> and
+    /// <see cref="WebsiteProblem"/> say what to fix, and the next edit has to pass the rules.
+    /// </summary>
+    internal void RestoreSavedLinks(string? socialLink, string? website)
+    {
+        _socialLink = (socialLink ?? "").Trim();
+        _website = (website ?? "").Trim();
+    }
+
+    /// <summary>What's wrong with the saved social media link, or null when it's fine.</summary>
+    public string? SocialLinkProblem => ProfileRules.SocialLinkProblem(_socialLink);
+
+    /// <summary>What's wrong with the saved website, or null when it's fine.</summary>
+    public string? WebsiteProblem => ProfileRules.WebsiteProblem(_website);
+
     /// <summary>The full https:// address for the QR code, or null when no valid social link is set.</summary>
     public string? SocialLinkUrl => ProfileRules.ToAbsoluteUrl(_socialLink);
 }

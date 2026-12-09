@@ -74,6 +74,19 @@ click **More info**, then **Run anyway**.
    read (sideways photos use Rotate). *Confirm this change with the instructor.*
 8. **The sidebar Showcase plays every exhibit**, not one exhibit (exhibit cards still play one).
 
+9. **Stricter profile links (Phase 15).** The checklist only asked for "a valid web address".
+   Testers could type anything with a dot, so now:
+   - **Website** must have a real domain ending from IANA's list (`.com`, `.ph`, `.photo`; built into
+     the app as `src/Unarchived.Core/Rules/TopLevelDomains.txt`, so it works offline), valid host
+     name parts, and no IP address or user name. Whether the site actually exists isn't checked:
+     the app runs offline at exhibits.
+   - **Social media link** must be a profile on Instagram, Facebook, X, TikTok, Threads, YouTube,
+     LinkedIn, Behance, Flickr, VSCO, 500px, Pinterest, Bluesky, Tumblr, DeviantArt, Unsplash or
+     Dribbble, like `instagram.com/yourname`. The message says what's wrong: not a web address, a
+     site that isn't listed (use Website), or a link to the site but not to a profile.
+   - **Older saved links** that don't pass are kept and still load; the Profile shows what to fix
+     under the field until they're changed.
+
 ## Large exhibits (Phase 14)
 
 Each photo copy gets a small saved preview (480 px on the longest side) in `Photos\Thumbs`, made

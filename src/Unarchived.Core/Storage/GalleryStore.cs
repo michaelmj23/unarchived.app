@@ -128,8 +128,7 @@ public sealed class GalleryStore
         profile.Bio = p.Bio ?? "";
         profile.Specialties = p.Specialties ?? [];
         profile.Email = p.Email ?? "";
-        profile.SocialLink = p.SocialLink ?? "";
-        profile.Website = p.Website ?? "";
+        profile.RestoreSavedLinks(p.SocialLink, p.Website); // older, looser links are kept and flagged
         profile.AvatarPath = p.AvatarPath;
         profile.RestoreSaved(p.IsSaved);
     }

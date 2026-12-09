@@ -1186,6 +1186,53 @@ static class UiCheck
             return ahead && aheadAgain;
         });
 
+        // ---------- Phase 15: stricter link checks ----------
+
+        main = f.NewMain();
+        Check("Profile links: a made-up website or a non-profile social link says what to fix and isn't saved", () =>
+        {
+            main.Navigate(PageKind.Profile);
+            Pump();
+            var profile = Page<ProfilePage>(main, PageKind.Profile);
+            SetText(profile, "_website", "asdfgh.qwerty");
+            Leave(Get<TextBox>(profile, "_website"));
+            SetText(profile, "_social", "instagram.com");
+            Leave(Get<TextBox>(profile, "_social"));
+            bool notProfile = LabelText(profile, Fields.SocialLink) == RuleMessages.SocialLinkNotProfile("Instagram", "instagram.com/yourname");
+            SetText(profile, "_social", "google.com/maya");
+            Leave(Get<TextBox>(profile, "_social"));
+            bool shown = notProfile && LabelText(profile, Fields.Website) == RuleMessages.WebsiteInvalid
+                && LabelText(profile, Fields.SocialLink) == RuleMessages.SocialLinkUnknownSite;
+            var p = f.Restart().Gallery.Profile;
+            return shown && p.Website == "mayasantos.photo" && p.SocialLink == "instagram.com/mayasantos";
+        });
+        main.Close();
+
+        Check("Profile: links saved under the old rules still load, are flagged, and fixing one clears its flag", () =>
+        {
+            // Put back links the old rules allowed, as an older save file would have them.
+            Call(f.S.Gallery.Profile, "RestoreSavedLinks", "lol.x", "asdf.qwerty");
+            string bio = f.S.Gallery.Profile.Bio;
+            f.S.SetProfileBio(bio + "."); // any saved change writes the profile, links included
+            f.S.SetProfileBio(bio);
+            var s = f.Restart();
+            bool loaded = s.Gallery.Profile.SocialLink == "lol.x" && s.Gallery.Profile.Website == "asdf.qwerty";
+            main = f.NewMain();
+            main.Navigate(PageKind.Profile);
+            Pump();
+            var profile = Page<ProfilePage>(main, PageKind.Profile);
+            bool flagged = LabelText(profile, Fields.SocialLink) == RuleMessages.SocialLinkInvalid
+                && LabelText(profile, Fields.Website) == RuleMessages.WebsiteInvalid;
+            SetText(profile, "_website", "mayasantos.photo");
+            Leave(Get<TextBox>(profile, "_website"));
+            SetText(profile, "_social", "instagram.com/mayasantos");
+            Leave(Get<TextBox>(profile, "_social"));
+            bool cleared = LabelText(profile, Fields.Website) == "" && LabelText(profile, Fields.SocialLink) == "";
+            main.Close();
+            var p = f.Restart().Gallery.Profile;
+            return loaded && flagged && cleared && p.Website == "mayasantos.photo" && p.SocialLink == "instagram.com/mayasantos";
+        });
+
         Check("No unexpected errors were logged during the run", () =>
             !Directory.Exists(Path.Combine(Root, "harness-errors")) || Directory.GetFiles(Path.Combine(Root, "harness-errors")).Length == 0);
     }

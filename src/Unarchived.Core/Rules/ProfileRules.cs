@@ -8,6 +8,34 @@ public static partial class ProfileRules
     [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
     private static partial Regex EmailShape();
 
+    // One part of a host name: letters, digits and hyphens, not starting or ending with a hyphen.
+    [GeneratedRegex(@"^[a-z0-9]([a-z0-9\-]{0,61}[a-z0-9])?$")]
+    private static partial Regex HostLabel();
+
+    private static readonly Lazy<HashSet<string>> TopLevelDomains = new(LoadTopLevelDomains);
+
+    /// <summary>
+    /// True when <paramref name="ending"/> (like "com", "ph" or "photo") is a real domain ending,
+    /// from IANA's list (Rules\TopLevelDomains.txt, built into the app so it works offline).
+    /// </summary>
+    public static bool IsRealDomainEnding(string? ending) =>
+        !string.IsNullOrWhiteSpace(ending) && TopLevelDomains.Value.Contains(ending.Trim().TrimStart('.'));
+
+    private static HashSet<string> LoadTopLevelDomains()
+    {
+        using Stream stream = typeof(ProfileRules).Assembly.GetManifestResourceStream("Unarchived.Core.TopLevelDomains.txt")
+            ?? throw new InvalidOperationException("The list of domain endings is missing from the app.");
+        using var reader = new StreamReader(stream);
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (reader.ReadLine() is string line)
+        {
+            line = line.Trim();
+            if (line.Length > 0 && !line.StartsWith('#'))
+                set.Add(line);
+        }
+        return set;
+    }
+
     /// <summary>Name: required, at most 60 characters.</summary>
     public static string ValidateName(string? name)
     {
@@ -59,13 +87,50 @@ public static partial class ProfileRules
         return trimmed;
     }
 
-    /// <summary>Social media link: optional; if given, must be a valid web address.</summary>
-    public static string ValidateSocialLink(string? link) =>
-        ValidateWebAddress(link, RuleMessages.SocialLinkInvalid, Fields.SocialLink);
+    /// <summary>
+    /// Social media link: optional; if given, must be a profile link on one of the
+    /// <see cref="SocialSites"/>, like instagram.com/yourname.
+    /// </summary>
+    public static string ValidateSocialLink(string? link)
+    {
+        string trimmed = (link ?? "").Trim();
+        if (SocialLinkProblem(trimmed) is string problem)
+            throw new RuleViolationException(problem, Fields.SocialLink);
+        return trimmed;
+    }
 
-    /// <summary>Website: optional; if given, must be a valid web address.</summary>
-    public static string ValidateWebsite(string? site) =>
-        ValidateWebAddress(site, RuleMessages.WebsiteInvalid, Fields.Website);
+    /// <summary>Website: optional; if given, must be a real-looking web address, like yourname.com.</summary>
+    public static string ValidateWebsite(string? site)
+    {
+        string trimmed = (site ?? "").Trim();
+        if (WebsiteProblem(trimmed) is string problem)
+            throw new RuleViolationException(problem, Fields.Website);
+        return trimmed;
+    }
+
+    /// <summary>What's wrong with a social media link, or null when it's fine (or blank).</summary>
+    public static string? SocialLinkProblem(string? link)
+    {
+        string trimmed = (link ?? "").Trim();
+        if (trimmed.Length == 0)
+            return null;
+        if (ParseWebAddress(trimmed) is not Uri uri)
+            return RuleMessages.SocialLinkInvalid;
+
+        string host = SocialSites.StripPrefix(uri.IdnHost.ToLowerInvariant());
+        if (SocialSites.Find(host) is not SocialSite site)
+            return RuleMessages.SocialLinkUnknownSite;
+        return site.IsProfile(uri, host) ? null : RuleMessages.SocialLinkNotProfile(site.Name, site.Example);
+    }
+
+    /// <summary>What's wrong with a website address, or null when it's fine (or blank).</summary>
+    public static string? WebsiteProblem(string? site)
+    {
+        string trimmed = (site ?? "").Trim();
+        if (trimmed.Length == 0)
+            return null;
+        return ParseWebAddress(trimmed) is null ? RuleMessages.WebsiteInvalid : null;
+    }
 
     /// <summary>
     /// True for a web address with or without http(s)://, such as "instagram.com/maya" or
@@ -99,11 +164,24 @@ public static partial class ProfileRules
         return uri.AbsoluteUri;
     }
 
-    private static string ValidateWebAddress(string? value, string message, string field)
+    /// <summary>
+    /// The address as a URI when it looks like a real web address: http(s), no spaces, no
+    /// user name or password, a host name (not an IP address) made of valid parts, and an ending of
+    /// real domain ending (.com, .ph, .photo; see <see cref="IsRealDomainEnding"/>). Null otherwise.
+    /// </summary>
+    private static Uri? ParseWebAddress(string value)
     {
-        string trimmed = (value ?? "").Trim();
-        if (trimmed.Length > 0 && !IsWebAddress(trimmed))
-            throw new RuleViolationException(message, field);
-        return trimmed;
+        if (ToAbsoluteUrl(value) is not string absolute || !Uri.TryCreate(absolute, UriKind.Absolute, out Uri? uri))
+            return null;
+        if (uri.HostNameType != UriHostNameType.Dns || uri.UserInfo.Length > 0)
+            return null;
+
+        string host = uri.IdnHost.ToLowerInvariant();
+        if (host.Length > 253)
+            return null;
+        string[] labels = host.Split('.');
+        if (labels.Length < 2 || !labels.All(l => HostLabel().IsMatch(l)) || !IsRealDomainEnding(labels[^1]))
+            return null;
+        return uri;
     }
 }

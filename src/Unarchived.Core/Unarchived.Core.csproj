@@ -18,4 +18,9 @@
     <InternalsVisibleTo Include="Unarchived.Core.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- IANA's list of real domain endings (.com, .ph, .photo, ...), for checking website links offline. -->
+    <EmbeddedResource Include="Rules\TopLevelDomains.txt" LogicalName="Unarchived.Core.TopLevelDomains.txt" />
+  </ItemGroup>
+
 </Project>

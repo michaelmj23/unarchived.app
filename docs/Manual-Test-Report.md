@@ -7,9 +7,9 @@ Checklist section 7 ("Manual checks"), run on 2026-11-29 against commit after Ph
 - **UI**: a scripted run of the real windows (`tests/Unarchived.App.UiChecks`). It opens the actual
   forms off-screen, types into their fields, clicks their buttons, answers dialogs by clicking the
   button a person would, and checks what the screen and the save files show afterwards.
-  Result: **67 / 67 passed** (50 from the checklist, 14 from the December changes list, 3 for
-  large exhibits).
-- **Unit**: covered by the automated rule tests (`tests/Unarchived.Core.Tests`, **375 passed**).
+  Result: **69 / 69 passed** (50 from the checklist, 14 from the December changes list, 3 for
+  large exhibits, 2 for profile links).
+- **Unit**: covered by the automated rule tests (`tests/Unarchived.Core.Tests`, **446 passed**).
 - **App**: the real `Unarchived.exe` was launched and its windows read.
 - **Render**: every screen was rendered in light and dark mode, in Owner and Exhibit mode, with
   generated photos (4000×3000, 300×200, portrait, rotated, missing) and checked by eye.
@@ -92,6 +92,11 @@ Large exhibits (Phase 14): adding 60 photos of 1600×1200 saves a preview for ea
 same order, and deleted previews are made again by the backfill; the exhibit editor opens in about
 0.2 s and fills in the photos in the background within a few seconds; the Showcase has the next
 and previous photos loaded ahead, and again after stepping.
+
+Profile links (Phase 15): a made-up website (`asdfgh.qwerty`) and social links that aren't a
+profile (`instagram.com`) or aren't on a listed site (`google.com/maya`) show their messages and
+are not saved; links saved under the old rules still load, are flagged under their fields, and
+fixing them clears the flags.
 
 Extra checks in the scripted run: rename to a blank or duplicate name shows the rule message;
 the Showcase goes photos → contact card → Most loved; Most loved shows its empty message;

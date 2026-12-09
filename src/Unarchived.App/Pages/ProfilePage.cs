@@ -210,6 +210,8 @@ public sealed class ProfilePage : PageBase
     {
         foreach (var (_, view) in _pairs.Values)
             view.MaximumSize = new Size(Math.Max(120, width), 0);
+        foreach (Label error in _errors.Values)
+            error.MaximumSize = new Size(Math.Max(120, width), 0); // long messages wrap under the field
     }
 
     private Label ErrorLabel(string field)
@@ -262,7 +264,7 @@ public sealed class ProfilePage : PageBase
             _social.Text = profile.SocialLink;
             _website.Text = profile.Website;
             foreach (string f in _errors.Keys)
-                ShowError(f, null);
+                ShowError(f, SavedProblem(f));
         }
 
         // Owner: text boxes. Visitors: the same details as plain text, and nothing that is empty.
@@ -315,11 +317,27 @@ public sealed class ProfilePage : PageBase
 
     // ---- Actions ----
 
+    /// <summary>
+    /// A link saved before the link rules got stricter stays as it was; the owner sees what to fix
+    /// under the field. Visitors never see this.
+    /// </summary>
+    private string? SavedProblem(string field)
+    {
+        if (!Service.IsOwnerMode)
+            return null;
+        return field switch
+        {
+            Fields.SocialLink => Service.Gallery.Profile.SocialLinkProblem,
+            Fields.Website => Service.Gallery.Profile.WebsiteProblem,
+            _ => null,
+        };
+    }
+
     private bool SaveIfChanged(string field, string value, string current, Action save)
     {
         if (_loading || value.Trim() == current)
         {
-            ShowError(field, null);
+            ShowError(field, SavedProblem(field));
             return false;
         }
         try
