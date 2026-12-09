@@ -9,7 +9,7 @@ namespace Unarchived.App;
 /// </summary>
 public static class AppInfo
 {
-    /// <summary>Like "1.1.0".</summary>
+    /// <summary>Like "1.2.0".</summary>
     public static string Version { get; } = ReadVersion().Version;
 
     /// <summary>The short git commit the build came from, or null when it wasn't built from a git checkout.</summary>
@@ -21,7 +21,7 @@ public static class AppInfo
     /// <summary>Where the gallery is saved (set at startup; <c>%LOCALAPPDATA%\Unarchived</c> by default).</summary>
     public static string DataRoot { get; set; } = Core.Storage.AppPaths.Default.Root;
 
-    /// <summary>"Version 1.1.0 (1f990e0), built Dec 2, 2026".</summary>
+    /// <summary>"Version 1.2.0 (1f990e0), built Dec 2, 2026".</summary>
     public static string Summary =>
         $"Version {Version}{(Commit is null ? "" : $" ({Commit})")}, built {BuiltOn.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}";
 

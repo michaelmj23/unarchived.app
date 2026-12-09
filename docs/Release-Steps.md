@@ -27,7 +27,7 @@ You get `dist/Unarchived-win-x64.zip`, about 63 MB. GitHub allows up to 2 GB per
   ```powershell
   (Get-Item dist/Unarchived-win-x64/Unarchived.exe).VersionInfo.ProductVersion
   ```
-  It should print `1.1.0+<commit>`, and the commit should match `git log -1 --format=%h`.
+  It should print `1.2.0+<commit>`, and the commit should match `git log -1 --format=%h`.
 - **A quick test run.** Double-click the exe and check that it opens (on a fresh PC it starts with "Set up your PIN"). Then close it.
 
 ## 2. Push the code
@@ -45,8 +45,8 @@ git push xrlsndr main
 ## 3. Create the release (github.com, no extra tools)
 
 1. Open the repo on GitHub. Then open **Releases** (right sidebar) and click **Draft a new release**.
-2. **Choose a tag:** type `v1.1.0` and pick **Create new tag on publish**. Target: `main`.
-3. **Title:** `Unarchived 1.1.0`.
+2. **Choose a tag:** type `v1.2.0` and pick **Create new tag on publish**. Target: `main`.
+3. **Title:** `Unarchived 1.2.0`.
 4. **Description:** paste the template below.
 5. Drag `dist/Unarchived-win-x64.zip` into the **Attach binaries** box. Wait for the upload to finish.
 6. Leave **Set as a pre-release** ticked while it's only for testers. Then click **Publish release**.
@@ -54,7 +54,7 @@ git push xrlsndr main
 To release on both repos, repeat step 3 on the other one with the same zip.
 
 **Next version:** raise `<Version>` in `src/Unarchived.App/Unarchived.App.csproj` (for example to
-`1.2.0`), commit, and use the tag `v1.2.0`.
+`1.3.0`), commit, and use the tag `v1.3.0`.
 
 ### Description template
 
