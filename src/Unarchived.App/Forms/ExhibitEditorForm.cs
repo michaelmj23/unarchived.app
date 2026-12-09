@@ -18,6 +18,13 @@ public sealed class ExhibitEditorForm : ThemedForm
     private readonly FlowLayoutPanel _themes;
     private readonly Label _themeNote;
     private readonly PhotoGrid _grid;
+    private readonly Label _photosLabel;
+    private readonly FlowLayoutPanel _normalButtons;
+    private readonly FlowLayoutPanel _selectButtons;
+    private readonly PillButton _select;
+    private readonly PillButton _selectAll;
+    private readonly PillButton _removeChecked;
+    private readonly PillButton _cancelSelect;
     private readonly ToggleSwitch _ambient;
     private readonly ToggleSwitch _favorites;
     private readonly ToggleSwitch _captions;
@@ -49,16 +56,33 @@ public sealed class ExhibitEditorForm : ThemedForm
         _themes = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, Margin = new Padding(0, 0, 0, 0) };
         _themeNote = new Label { AutoSize = true, Visible = false, Margin = new Padding(0, 0, 0, 8) }.WithRole(ThemeRole.Muted);
 
-        var photosLabel = new Label { Text = "Photos in this exhibit  |  drag to reorder", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 10, 0, 0) }
+        _photosLabel = new Label { Text = PhotosHint, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 10, 0, 0) }
             .WithRole(ThemeRole.Muted);
-        var add = new PillButton { Text = "+ Add photos", Style = PillStyle.Secondary, Height = 34, Anchor = AnchorStyles.Right, Margin = new Padding(0, 0, 18, 8) };
+        PillButton Button(string text, string name, EventHandler click)
+        {
+            var b = new PillButton { Text = text, Name = name, Style = PillStyle.Secondary, Height = 34, Margin = new Padding(8, 0, 0, 8) };
+            b.FitToText(96);
+            b.Click += click;
+            return b;
+        }
+        var add = Button("+ Add photos", "add", (_, _) => AddPhotos(PhotoFlows.PickPhotos(this, multiple: true)));
         add.FitToText(120);
-        add.Click += (_, _) => AddPhotos(PhotoFlows.PickPhotos(this, multiple: true));
-        var photosRow = new TableLayoutPanel { ColumnCount = 2, Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, 8, 0, 6) };
+        _select = Button("Select", "select", (_, _) => _grid!.SelectMode = true);
+        _select.AccessibleDescription = "Pick several photos to remove them together. Ctrl+click and Ctrl+A also work.";
+        _selectAll = Button("Select all", "selectAll", (_, _) => _grid!.CheckAll());
+        _removeChecked = Button("Remove", "removeChecked", (_, _) => RemoveChecked());
+        _cancelSelect = Button("Cancel", "cancelSelect", (_, _) => _grid!.SelectMode = false);
+        _normalButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 10, 0), Anchor = AnchorStyles.Right };
+        _normalButtons.Controls.AddRange([_select, add]);
+        _selectButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 10, 0), Anchor = AnchorStyles.Right, Visible = false };
+        _selectButtons.Controls.AddRange([_selectAll, _cancelSelect, _removeChecked]);
+        var photosRow = new TableLayoutPanel { ColumnCount = 3, Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, 8, 0, 6) };
         photosRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         photosRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        photosRow.Controls.Add(photosLabel, 0, 0);
-        photosRow.Controls.Add(add, 1, 0);
+        photosRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        photosRow.Controls.Add(_photosLabel, 0, 0);
+        photosRow.Controls.Add(_normalButtons, 1, 0);
+        photosRow.Controls.Add(_selectButtons, 2, 0);
 
         _grid = new PhotoGrid { Dock = DockStyle.Top };
         _grid.PhotoOpened += (_, photo) => OpenDetails(photo);
@@ -67,6 +91,8 @@ public sealed class ExhibitEditorForm : ThemedForm
         _grid.MoveRequested += (_, move) => UiErrors.Run(this, () => _service.MovePhoto(_exhibit, move.From, move.To), "Reordering photos");
         _grid.AddRequested += (_, _) => AddPhotos(PhotoFlows.PickPhotos(this, multiple: true));
         _grid.FilesDropped += (_, files) => AddPhotos(files);
+        _grid.SelectionChanged += (_, _) => UpdateSelectionBar();
+        _grid.RemoveCheckedRequested += (_, _) => RemoveChecked();
         var gridScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty, Padding = new Padding(2, 2, 0, 2) };
         gridScroll.Controls.Add(_grid);
         gridScroll.Resize += (_, _) => _grid.Width = gridScroll.ClientSize.Width - 4;
@@ -138,6 +164,47 @@ public sealed class ExhibitEditorForm : ThemedForm
         RefreshAll();
     }
 
+    private const string PhotosHint = "Photos in this exhibit  |  drag to reorder";
+
+    /// <summary>Esc leaves select mode first; only then does it close the editor.</summary>
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == Keys.Escape && _grid.SelectMode)
+        {
+            _grid.SelectMode = false;
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    /// <summary>Shows "3 selected" and Select all / Cancel / Remove while selecting, or the normal buttons.</summary>
+    private void UpdateSelectionBar()
+    {
+        bool selecting = _grid.SelectMode;
+        int count = _grid.CheckedPhotos.Count;
+        _photosLabel.Text = !selecting ? PhotosHint
+            : count == 0 ? "Click photos to select them  |  Shift+click for a range"
+            : count == 1 ? "1 photo selected" : $"{count} photos selected";
+        _removeChecked.Text = count > 1 ? $"Remove {count}" : "Remove";
+        _removeChecked.Style = count > 0 ? PillStyle.Primary : PillStyle.Secondary;
+        _removeChecked.Enabled = count > 0;
+        _removeChecked.FitToText(96);
+        _selectAll.Enabled = count < _exhibit.Photos.Count;
+        _normalButtons.Visible = !selecting;
+        _selectButtons.Visible = selecting;
+        _select.Enabled = _exhibit.Photos.Count > 0;
+    }
+
+    /// <summary>Removes the checked photos in one step (asking first), then leaves select mode.</summary>
+    private void RemoveChecked()
+    {
+        IReadOnlyList<Photo> photos = _grid.CheckedPhotos;
+        if (photos.Count == 0)
+            return;
+        if (PhotoFlows.RemoveSelectedPhotos(this, _service, _exhibit, photos))
+            _grid.SelectMode = false;
+    }
+
     private static void AddToggle(TableLayoutPanel table, ToggleSwitch toggle, string label, string hint)
     {
         var text = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 14) };
@@ -172,6 +239,7 @@ public sealed class ExhibitEditorForm : ThemedForm
         Text = $"Edit exhibit - {_exhibit.Name}";
         RefreshThemes();
         _grid.SetPhotos(_exhibit.Photos.ToList(), _service.IsMissing);
+        UpdateSelectionBar();
         UpdateStatus(saving: false);
         ThemeManager.Apply(this);
     }

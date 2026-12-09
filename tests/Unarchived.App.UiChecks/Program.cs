@@ -1293,6 +1293,57 @@ static class UiCheck
         });
         main.Close();
 
+        // ---------- Phase 17: select several photos to remove ----------
+
+        Check("Select photos: Select, click, Shift+click and Ctrl+A check photos; Esc leaves select mode, not the editor", () =>
+        {
+            typed = f.S.Gallery.Exhibits.First(x => x.Id == typed.Id);
+            using var editor = new ExhibitEditorForm(f.S, typed);
+            Show(editor);
+            var grid = Get<PhotoGrid>(editor, "_grid");
+            Click(editor, "Select");
+            bool on = grid.SelectMode && Get<Label>(editor, "_photosLabel").Text.StartsWith("Click photos");
+            grid.SetChecked(typed.Photos[1], true);
+            grid.CheckRangeTo(typed.Photos[3]);
+            bool range = grid.CheckedPhotos.SequenceEqual(typed.Photos.Skip(1).Take(3));
+            bool label = Get<Label>(editor, "_photosLabel").Text == "3 photos selected" && Get<PillButton>(editor, "_removeChecked").Text == "Remove 3";
+            grid.SetChecked(typed.Photos[2], false);
+            bool unchecked2 = grid.CheckedPhotos.Count == 2;
+            Key(editor, Keys.Escape);
+            bool off = !grid.SelectMode && grid.CheckedPhotos.Count == 0 && editor.Visible && Get<Label>(editor, "_photosLabel").Text.Contains("drag to reorder");
+            grid.Focus();
+            typeof(Control).GetMethod("OnKeyDown", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(grid, [new KeyEventArgs(Keys.Control | Keys.A)]);
+            bool all = grid.SelectMode && grid.CheckedPhotos.Count == typed.Photos.Count && !Get<PillButton>(editor, "_selectAll").Enabled;
+            Click(editor, "Cancel");
+            bool cancelled = !grid.SelectMode && editor.Visible;
+            editor.Close();
+            return on && range && label && unchecked2 && off && all && cancelled;
+        });
+
+        Check("Remove several photos: one question, Cancel keeps them; confirming removes them all, then one copy question", () =>
+        {
+            typed = f.S.Gallery.Exhibits.First(x => x.Id == typed.Id);
+            using var editor = new ExhibitEditorForm(f.S, typed);
+            Show(editor);
+            var grid = Get<PhotoGrid>(editor, "_grid");
+            var pick = typed.Photos.Take(3).ToList();
+            foreach (Photo p in pick)
+                grid.SetChecked(p, true);
+            int before = typed.Photos.Count;
+
+            Expect("Remove 3 photos from 'Types'", d => Click(d, "Cancel"));
+            Click(editor, "Remove 3");
+            bool kept = typed.Photos.Count == before && grid.SelectMode && grid.CheckedPhotos.Count == 3;
+
+            Expect("Remove 3 photos from 'Types'", d => Click(d, "Remove 3"));
+            Expect("Also delete their copies", d => Click(d, "Keep them"));
+            Click(editor, "Remove 3");
+            bool removed = typed.Photos.Count == before - 3 && pick.All(p => !typed.Photos.Contains(p)) && pick.All(p => File.Exists(p.FilePath));
+            bool done = !grid.SelectMode && Get<Label>(editor, "_photosLabel").Text.Contains("drag to reorder");
+            editor.Close();
+            return kept && removed && done && f.Restart().Gallery.Exhibits.First(x => x.Id == typed.Id).Photos.Count == before - 3;
+        });
+
         Check("No unexpected errors were logged during the run", () =>
             !Directory.Exists(Path.Combine(Root, "harness-errors")) || Directory.GetFiles(Path.Combine(Root, "harness-errors")).Length == 0);
     }

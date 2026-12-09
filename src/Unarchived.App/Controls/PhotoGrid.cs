@@ -10,6 +10,12 @@ namespace Unarchived.App.Controls;
 /// each tile, "File not found" with Relink for missing files, and a "Drop photos here" tile at the end
 /// that accepts files from Explorer or opens the file picker. Keyboard: arrows select, Enter opens,
 /// Delete removes, Ctrl+Left/Right moves.
+/// <para>
+/// Selecting several photos (to remove them together): <see cref="SelectMode"/> shows a check circle
+/// on every tile; a click checks or unchecks a photo, Shift+click checks a range, Ctrl+A checks all,
+/// Space checks the focused photo. Ctrl+click turns select mode on from the normal view. Dragging
+/// to reorder is off while selecting.
+/// </para>
 /// </summary>
 public sealed class PhotoGrid : Control, IThemedControl
 {
@@ -26,6 +32,9 @@ public sealed class PhotoGrid : Control, IThemedControl
     private bool _dragging;
     private int _dropTarget = -1;
     private bool _fileDragOver;
+    private bool _selectMode;
+    private readonly HashSet<Photo> _checked = [];
+    private int _anchor = -1;
 
     public PhotoGrid()
     {
@@ -45,10 +54,113 @@ public sealed class PhotoGrid : Control, IThemedControl
     public event EventHandler? AddRequested;
     public event EventHandler<string[]>? FilesDropped;
 
+    /// <summary>Raised when select mode turns on or off, or the checked photos change.</summary>
+    public event EventHandler? SelectionChanged;
+
+    /// <summary>Delete was pressed while photos are checked.</summary>
+    public event EventHandler? RemoveCheckedRequested;
+
+    /// <summary>True while photos are being picked to remove them together.</summary>
+    public bool SelectMode
+    {
+        get => _selectMode;
+        set
+        {
+            if (value == _selectMode)
+                return;
+            _selectMode = value;
+            _checked.Clear();
+            _anchor = -1;
+            Invalidate();
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>The checked photos, in the exhibit's order.</summary>
+    public IReadOnlyList<Photo> CheckedPhotos => _photos.Where(_checked.Contains).ToList();
+
+    public bool IsChecked(Photo photo) => _checked.Contains(photo);
+
+    /// <summary>Checks or unchecks one photo (turning select mode on if needed).</summary>
+    public void SetChecked(Photo photo, bool value)
+    {
+        int index = IndexOf(photo);
+        if (index < 0)
+            return;
+        EnterSelectMode();
+        if (value ? _checked.Add(photo) : _checked.Remove(photo))
+        {
+            _anchor = index;
+            Invalidate(TileRect(index));
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Checks every photo (Ctrl+A).</summary>
+    public void CheckAll()
+    {
+        EnterSelectMode();
+        int before = _checked.Count;
+        _checked.UnionWith(_photos);
+        if (_checked.Count != before)
+        {
+            Invalidate();
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Checks every photo from the last one clicked to this one (Shift+click).</summary>
+    public void CheckRangeTo(Photo photo)
+    {
+        int index = IndexOf(photo);
+        if (index < 0)
+            return;
+        EnterSelectMode();
+        int from = _anchor < 0 ? index : _anchor;
+        for (int i = Math.Min(from, index); i <= Math.Max(from, index); i++)
+            _checked.Add(_photos[i]);
+        _anchor = index;
+        Invalidate();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void EnterSelectMode()
+    {
+        if (_selectMode)
+            return;
+        _selectMode = true;
+        Invalidate();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private int IndexOf(Photo photo)
+    {
+        for (int i = 0; i < _photos.Count; i++)
+        {
+            if (ReferenceEquals(_photos[i], photo))
+                return i;
+        }
+        return -1;
+    }
+
+    private void ToggleAt(int index, bool range)
+    {
+        Photo photo = _photos[index];
+        if (range && _anchor >= 0)
+            CheckRangeTo(photo);
+        else
+            SetChecked(photo, !_checked.Contains(photo));
+    }
+
     public void SetPhotos(IReadOnlyList<Photo> photos, Func<Photo, bool> isMissing)
     {
         _photos = photos;
         _isMissing = isMissing;
+        // Photos that are gone (removed) can't stay checked.
+        if (_checked.RemoveWhere(p => !photos.Contains(p)) > 0)
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+        if (_anchor >= photos.Count)
+            _anchor = -1;
         if (_selected >= _photos.Count)
             _selected = _photos.Count - 1;
         UpdateHeight();
@@ -109,7 +221,7 @@ public sealed class PhotoGrid : Control, IThemedControl
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        if (_pressIndex >= 0 && _pressIndex < _photos.Count && e.Button == MouseButtons.Left)
+        if (!_selectMode && _pressIndex >= 0 && _pressIndex < _photos.Count && e.Button == MouseButtons.Left)
         {
             if (!_dragging && (Math.Abs(e.X - _pressPoint.X) > DragThreshold || Math.Abs(e.Y - _pressPoint.Y) > DragThreshold))
                 _dragging = true;
@@ -186,6 +298,11 @@ public sealed class PhotoGrid : Control, IThemedControl
         _selected = index;
         Photo photo = _photos[index];
         Rectangle tile = TileRect(index);
+        if (_selectMode || (ModifierKeys & Keys.Control) != 0)
+        {
+            ToggleAt(index, range: (ModifierKeys & Keys.Shift) != 0);
+            return;
+        }
         if (RemoveRect(tile).Contains(e.Location))
             RemoveRequested?.Invoke(this, photo);
         else if (_isMissing(photo) && RelinkRect(tile).Contains(e.Location))
@@ -238,7 +355,22 @@ public sealed class PhotoGrid : Control, IThemedControl
             _ => 0,
         };
 
-        if (step != 0 && e.Control && _selected >= 0 && _selected < _photos.Count && (e.KeyCode is Keys.Left or Keys.Right))
+        if (e.KeyCode == Keys.A && e.Control)
+        {
+            CheckAll();
+            e.Handled = true;
+        }
+        else if (_selectMode && e.KeyCode == Keys.Space && _selected >= 0 && _selected < _photos.Count)
+        {
+            ToggleAt(_selected, range: e.Shift);
+            e.Handled = true;
+        }
+        else if (_selectMode && e.KeyCode == Keys.Delete && _checked.Count > 0)
+        {
+            RemoveCheckedRequested?.Invoke(this, EventArgs.Empty);
+            e.Handled = true;
+        }
+        else if (step != 0 && e.Control && !_selectMode && _selected >= 0 && _selected < _photos.Count && (e.KeyCode is Keys.Left or Keys.Right))
         {
             int to = _selected + step;
             if (to >= 0 && to < _photos.Count)
@@ -321,6 +453,13 @@ public sealed class PhotoGrid : Control, IThemedControl
                 g.FillEllipse(white, badge);
             Drawing.CenterText(g, (i + 1).ToString(), Fonts.SmallBold, Color.FromArgb(30, 31, 34), badge);
 
+            if (_selectMode)
+            {
+                DrawCheck(g, tile, _checked.Contains(photo), radius, p);
+                DrawOutline(g, tile, i, radius, p);
+                continue;
+            }
+
             // Remove button.
             Rectangle remove = RemoveRect(tile);
             bool showRemove = i == _hover || (Focused && i == _selected);
@@ -355,6 +494,35 @@ public sealed class PhotoGrid : Control, IThemedControl
         var bottom = new Rectangle(drop.X, drop.Y + drop.Height / 2, drop.Width, Theming.UiScale.Px(this, 20));
         Drawing.CenterText(g, "or click to choose", Fonts.Small, p.MutedText, bottom);
         DrawOutline(g, drop, _photos.Count, radius, p);
+    }
+
+    /// <summary>Select mode: a check circle in the corner; a checked photo is tinted and outlined.</summary>
+    private void DrawCheck(Graphics g, Rectangle tile, bool isChecked, int radius, Palette p)
+    {
+        if (isChecked)
+        {
+            using (var path = Drawing.RoundedRect(tile, radius))
+            using (var tint = new SolidBrush(Color.FromArgb(70, p.Accent)))
+                g.FillPath(tint, path);
+            using (var path = Drawing.RoundedRect(Rectangle.Inflate(tile, 2, 2), radius + 2))
+            using (var pen = new Pen(p.Accent, Theming.UiScale.Px(this, 3)))
+                g.DrawPath(pen, path);
+        }
+
+        Rectangle circle = RemoveRect(tile);
+        if (isChecked)
+        {
+            using var fill = new SolidBrush(p.Accent);
+            g.FillEllipse(fill, circle);
+            Drawing.CenterText(g, "✓", Fonts.SmallBold, Color.White, circle);
+        }
+        else
+        {
+            using var fill = new SolidBrush(Color.FromArgb(150, 30, 31, 34));
+            g.FillEllipse(fill, circle);
+            using var ring = new Pen(Color.White, Theming.UiScale.Px(this, 2));
+            g.DrawEllipse(ring, Rectangle.Inflate(circle, -2, -2));
+        }
     }
 
     private void DrawOutline(Graphics g, Rectangle tile, int index, int radius, Palette p)

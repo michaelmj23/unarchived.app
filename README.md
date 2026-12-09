@@ -92,6 +92,13 @@ click **More info**, then **Run anyway**.
     preview, the file name and Landscape / Portrait / Street buttons per photo; arrow keys and
     L, P, S work too). Switching keeps the choices made. A single photo just shows its type.
 
+11. **Removing several photos at once (Phase 17).** The exhibit editor has a **Select** button.
+    While selecting, a click checks or unchecks a photo, Shift+click checks a range, Ctrl+A checks
+    all (Ctrl+click also starts selecting), and the bar shows "3 photos selected" with Select all,
+    Cancel and **Remove 3**. Removing asks once ("Remove 3 photos from …?"), removes them in one
+    step, then asks once about their copies (default: keep them). Esc leaves select mode without
+    closing the editor; dragging to reorder is off while selecting.
+
 ## Large exhibits (Phase 14)
 
 Each photo copy gets a small saved preview (480 px on the longest side) in `Photos\Thumbs`, made

@@ -68,6 +68,30 @@ public static class PhotoFlows
         AskToDeleteCopies(owner, service, cleanup!, RemoveCopyQuestion + " Your original file is not affected.", "Remove photo");
     }
 
+    /// <summary>
+    /// Removes several selected photos: confirms once ("Remove 3 photos from this exhibit?"), removes
+    /// them in one step, then asks once about their copies (default No). Returns true when removed.
+    /// </summary>
+    public static bool RemoveSelectedPhotos(IWin32Window owner, GalleryService service, Exhibit exhibit, IReadOnlyCollection<Photo> photos)
+    {
+        if (photos.Count == 0)
+            return false;
+        if (photos.Count > 1 && !MessageDialog.Confirm(owner,
+                $"Remove {photos.Count} photos from '{exhibit.Name}'? Their titles, stories and hearts are removed with them.",
+                "Remove photos", yesText: $"Remove {photos.Count}", noText: "Cancel"))
+        {
+            return false;
+        }
+
+        CopyCleanup? cleanup = null;
+        if (!UiErrors.Run(owner, () => cleanup = service.RemovePhotos(exhibit, photos), "Removing photos"))
+            return false;
+        AskToDeleteCopies(owner, service, cleanup!,
+            (photos.Count > 1 ? "Also delete their copies from this computer?" : RemoveCopyQuestion) + " Your original files are not affected.",
+            photos.Count > 1 ? "Remove photos" : "Remove photo");
+        return true;
+    }
+
     /// <summary>Right-click → Delete exhibit: confirm, delete, then ask about its copies (default No).</summary>
     public static bool DeleteExhibit(IWin32Window owner, GalleryService service, Exhibit exhibit)
     {
@@ -120,7 +144,9 @@ public static class PhotoFlows
     {
         if (!cleanup.ShouldAsk)
             return;
-        if (!MessageDialog.Confirm(owner, question, title, yesText: "Delete copy", noText: "Keep it", defaultYes: false))
+        bool several = cleanup.CopiesToAskAbout.Count > 1;
+        if (!MessageDialog.Confirm(owner, question, title,
+                yesText: several ? "Delete copies" : "Delete copy", noText: several ? "Keep them" : "Keep it", defaultYes: false))
             return;
 
         UiErrors.Run(owner, () =>
