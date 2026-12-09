@@ -1233,6 +1233,66 @@ static class UiCheck
             return loaded && flagged && cleared && p.Website == "mayasantos.photo" && p.SocialLink == "instagram.com/mayasantos";
         });
 
+        // ---------- Phase 16: same type for all / choose for each ----------
+
+        main = f.NewMain();
+        Exhibit typed = f.S.CreateExhibit("Types");
+        Check("Add photos: \"Same type for all\" is the default and gives every photo the chosen type", () =>
+        {
+            var files = new[] { f.Image("t1.jpg", 800, 600), f.Image("t2.jpg", 640, 480), f.Image("t3.jpg", 900, 600) };
+            bool sameFirst = false;
+            Expect("Add 3 photos", d =>
+            {
+                var t = (ImportTypeDialog)d;
+                sameFirst = !t.ChoosingEach && Descendants(d).OfType<TypeChoiceList>().All(l => !l.Visible);
+                t.SameType = PhotoType.Portrait;
+                Click(d, "Add photos");
+            });
+            bool added = PhotoFlows.ImportPhotos(main, f.S, typed, files);
+            return added && sameFirst && typed.Photos.Count == 3 && typed.Photos.All(p => p.Type == PhotoType.Portrait);
+        });
+
+        Check("Add photos: \"Choose for each\" starts from the shared type, keeps each choice, and switching back uses one type again", () =>
+        {
+            var files = new[] { f.Image("e1.jpg", 800, 600), f.Image("e2.jpg", 640, 480), f.Image("e3.jpg", 900, 600) };
+            IReadOnlyList<PhotoType>? before = null, after = null, back = null;
+            Expect("Add 3 photos", d =>
+            {
+                var t = (ImportTypeDialog)d;
+                t.SameType = PhotoType.Street;
+                t.ChooseEach(true);
+                before = t.Imports.Select(i => i.Type).ToList();
+                t.SetType(0, PhotoType.Landscape);
+                t.SetType(2, PhotoType.Portrait);
+                after = t.Imports.Select(i => i.Type).ToList();
+                t.ChooseEach(false);
+                back = t.Imports.Select(i => i.Type).ToList();
+                t.ChooseEach(true); // choices made one by one are kept
+                Click(d, "Add photos");
+            });
+            bool added = PhotoFlows.ImportPhotos(main, f.S, typed, files);
+            var types = typed.Photos.Skip(3).Select(p => p.Type).ToList();
+            return added
+                && before!.SequenceEqual([PhotoType.Street, PhotoType.Street, PhotoType.Street])
+                && after!.SequenceEqual([PhotoType.Landscape, PhotoType.Street, PhotoType.Portrait])
+                && back!.All(x => x == PhotoType.Street)
+                && types.SequenceEqual([PhotoType.Landscape, PhotoType.Street, PhotoType.Portrait]);
+        });
+
+        Check("Add photos: a single photo has no toggle, just its type", () =>
+        {
+            bool noToggle = false;
+            Expect("Add 1 photo", d =>
+            {
+                noToggle = !Descendants(d).OfType<SegmentedControl>().Any();
+                ((ImportTypeDialog)d).SameType = PhotoType.Street;
+                Click(d, "Add photos");
+            });
+            bool added = PhotoFlows.ImportPhotos(main, f.S, typed, [f.Image("single.jpg", 700, 500)]);
+            return added && noToggle && typed.Photos[^1].Type == PhotoType.Street;
+        });
+        main.Close();
+
         Check("No unexpected errors were logged during the run", () =>
             !Directory.Exists(Path.Combine(Root, "harness-errors")) || Directory.GetFiles(Path.Combine(Root, "harness-errors")).Length == 0);
     }

@@ -7,8 +7,8 @@ Checklist section 7 ("Manual checks"), run on 2026-11-29 against commit after Ph
 - **UI**: a scripted run of the real windows (`tests/Unarchived.App.UiChecks`). It opens the actual
   forms off-screen, types into their fields, clicks their buttons, answers dialogs by clicking the
   button a person would, and checks what the screen and the save files show afterwards.
-  Result: **69 / 69 passed** (50 from the checklist, 14 from the December changes list, 3 for
-  large exhibits, 2 for profile links).
+  Result: **72 / 72 passed** (50 from the checklist, 14 from the December changes list, 3 for
+  large exhibits, 2 for profile links, 3 for choosing photo types).
 - **Unit**: covered by the automated rule tests (`tests/Unarchived.Core.Tests`, **446 passed**).
 - **App**: the real `Unarchived.exe` was launched and its windows read.
 - **Render**: every screen was rendered in light and dark mode, in Owner and Exhibit mode, with
@@ -97,6 +97,11 @@ Profile links (Phase 15): a made-up website (`asdfgh.qwerty`) and social links t
 profile (`instagram.com`) or aren't on a listed site (`google.com/maya`) show their messages and
 are not saved; links saved under the old rules still load, are flagged under their fields, and
 fixing them clears the flags.
+
+Photo types (Phase 16): Add photos opens on "Same type for all" and gives every photo the chosen
+type; "Choose for each" starts from that type, keeps each photo's choice (also after switching
+away and back), and switching back to "Same type for all" uses one type again; a single photo has
+no toggle.
 
 Extra checks in the scripted run: rename to a blank or duplicate name shows the rule message;
 the Showcase goes photos → contact card → Most loved; Most loved shows its empty message;

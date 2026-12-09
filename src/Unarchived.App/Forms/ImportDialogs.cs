@@ -7,59 +7,77 @@ using Unarchived.Core.Services;
 
 namespace Unarchived.App.Forms;
 
-/// <summary>Before import completes, the owner picks Landscape, Portrait or Street for each photo.</summary>
+/// <summary>
+/// Before import completes, the owner picks Landscape, Portrait or Street. With several photos a
+/// toggle chooses between <b>Same type for all</b> (one dropdown, the default) and <b>Choose for
+/// each</b> (a list with a small preview of each photo). Switching keeps the choices made.
+/// </summary>
 public sealed class ImportTypeDialog : DialogForm
 {
-    private static readonly string[] TypeNames = Enum.GetNames<PhotoType>();
-    private readonly List<(string Path, ComboBox Type)> _rows = [];
+    private const int ListMaxHeight = 360;
+
+    private readonly IReadOnlyList<string> _paths;
+    private readonly ComboBox _allType;
+    private readonly SegmentedControl? _mode;
+    private readonly Panel _samePanel;
+    private readonly Panel? _eachPanel;
+    private readonly Label? _eachHint;
+    private TypeChoiceList? _list;
+    private bool _listTouched;
 
     public ImportTypeDialog(IReadOnlyList<string> paths)
         : base("Add photos")
     {
+        _paths = paths;
         AddHeading(paths.Count == 1 ? "Add 1 photo" : $"Add {paths.Count} photos");
-        AddText("Choose a type for each photo. The type can't be changed later.", muted: true);
+        AddText(paths.Count == 1
+            ? "Choose a type for this photo. The type can't be changed later."
+            : "Choose a type. The type can't be changed later.", muted: true);
 
-        var setAll = CreateCombo();
-        setAll.SelectedIndex = -1;
-        var setAllRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 10) };
-        setAllRow.Controls.Add(new Label { Text = "Set all to", AutoSize = true, Margin = new Padding(0, 6, 8, 0) });
-        setAllRow.Controls.Add(setAll);
-        AddRow(setAllRow);
-
-        var list = new TableLayoutPanel
+        if (paths.Count > 1)
         {
-            ColumnCount = 2,
-            AutoSize = paths.Count <= 8,
-            AutoScroll = paths.Count > 8,
-            Size = new Size(380, paths.Count > 8 ? 300 : 0),
-            Margin = Padding.Empty,
-        };
-        list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        list.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        foreach (string path in paths)
-        {
-            var name = new Label
+            _mode = new SegmentedControl
             {
-                Text = PhotoRules.GetFileName(path),
-                AutoSize = false,
-                AutoEllipsis = true,
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleLeft,
+                Items = ["Same type for all", "Choose for each"],
+                Width = 380,
+                Margin = new Padding(0, 0, 0, 12),
+                AccessibleName = "How to choose types",
             };
-            var combo = CreateCombo();
-            list.RowCount++;
-            list.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            list.Controls.Add(name, 0, list.RowCount - 1);
-            list.Controls.Add(combo, 1, list.RowCount - 1);
-            _rows.Add((path, combo));
+            AddRow(_mode);
         }
-        AddRow(list);
 
-        setAll.SelectedIndexChanged += (_, _) =>
+        // ---- Same type for all ----
+        _allType = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160, FlatStyle = FlatStyle.Flat, AccessibleName = "Type" };
+        _allType.Items.AddRange(Enum.GetNames<PhotoType>());
+        _allType.SelectedIndex = 0;
+        _allType.BackColor = ThemeManager.Current.Input;
+        _allType.ForeColor = ThemeManager.Current.Text;
+        var sameRow = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0, 0, 0, 4) };
+        sameRow.Controls.Add(new Label
         {
-            if (setAll.SelectedIndex >= 0)
-                _rows.ForEach(r => r.Type.SelectedIndex = setAll.SelectedIndex);
-        };
+            Text = paths.Count == 1 ? "Type" : $"All {paths.Count} photos are",
+            AutoSize = true,
+            Margin = new Padding(0, 6, 10, 0),
+        });
+        sameRow.Controls.Add(_allType);
+        _samePanel = AddRow(sameRow);
+
+        // ---- Choose for each (built the first time it's shown) ----
+        if (_mode is not null)
+        {
+            _eachHint = new Label
+            {
+                Text = "Click a type for each photo, or use the arrow keys and L, P, S.",
+                AutoSize = true,
+                MaximumSize = new Size(380, 0),
+                Visible = false,
+                Margin = new Padding(0, 0, 0, 8),
+            }.WithRole(ThemeRole.Muted);
+            AddRow(_eachHint);
+            _eachPanel = new Panel { Width = 380, Height = 0, AutoScroll = true, Visible = false, Margin = new Padding(0, 0, 0, 4) };
+            AddRow(_eachPanel);
+            _mode.SelectionChanged += (_, _) => ShowMode(_mode.SelectedIndex == 1);
+        }
 
         var cancel = CreateButton("Cancel", PillStyle.Secondary, DialogResult.Cancel);
         var import = CreateButton("Add photos", PillStyle.Primary, DialogResult.OK);
@@ -68,17 +86,63 @@ public sealed class ImportTypeDialog : DialogForm
         CancelButton = cancel;
     }
 
-    public IReadOnlyList<PhotoImport> Imports =>
-        _rows.Select(r => new PhotoImport(r.Path, Enum.Parse<PhotoType>((string)r.Type.SelectedItem!))).ToList();
+    /// <summary>True while "Choose for each" is showing.</summary>
+    public bool ChoosingEach => _mode?.SelectedIndex == 1;
 
-    private static ComboBox CreateCombo()
+    /// <summary>The type chosen in "Same type for all" (or for a single photo).</summary>
+    public PhotoType SameType
     {
-        var combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130, FlatStyle = FlatStyle.Flat, Margin = new Padding(8, 2, 0, 2) };
-        combo.Items.AddRange(TypeNames);
-        combo.SelectedIndex = 0;
-        combo.BackColor = ThemeManager.Current.Input;
-        combo.ForeColor = ThemeManager.Current.Text;
-        return combo;
+        get => Enum.Parse<PhotoType>((string)_allType.SelectedItem!);
+        set => _allType.SelectedItem = value.ToString();
+    }
+
+    /// <summary>Switches between the two ways of choosing (what the toggle does).</summary>
+    public void ChooseEach(bool each)
+    {
+        if (_mode is not null)
+            _mode.SelectedIndex = each ? 1 : 0;
+    }
+
+    /// <summary>Sets one photo's type in "Choose for each" (what clicking its button does).</summary>
+    public void SetType(int index, PhotoType type)
+    {
+        ChooseEach(true);
+        _list?.SetType(index, type);
+    }
+
+    public IReadOnlyList<PhotoImport> Imports =>
+        ChoosingEach && _list is not null
+            ? _paths.Select((path, i) => new PhotoImport(path, _list.Types[i])).ToList()
+            : _paths.Select(path => new PhotoImport(path, SameType)).ToList();
+
+    private void ShowMode(bool each)
+    {
+        SuspendLayout();
+        if (each)
+        {
+            if (_list is null)
+            {
+                _list = new TypeChoiceList { Location = Point.Empty };
+                _list.SetPhotos(_paths, SameType);
+                _list.TypeChanged += (_, _) => _listTouched = true;
+                ThemeManager.Apply(_list);
+                _eachPanel!.Controls.Add(_list);
+            }
+            else if (!_listTouched)
+            {
+                _list.SetAll(SameType); // nothing picked one by one yet: start from the "all" choice
+            }
+            int listHeight = _list.Count * _list.RowHeight;
+            bool scrolls = listHeight > ListMaxHeight;
+            _eachPanel!.Height = Math.Min(listHeight, ListMaxHeight);
+            _list.Width = _eachPanel.Width - (scrolls ? SystemInformation.VerticalScrollBarWidth + 4 : 0);
+        }
+        _samePanel.Visible = !each;
+        _eachHint!.Visible = each;
+        _eachPanel!.Visible = each;
+        ResumeLayout(true);
+        if (each)
+            _list!.Focus();
     }
 }
 

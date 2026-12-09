@@ -87,6 +87,11 @@ click **More info**, then **Run anyway**.
    - **Older saved links** that don't pass are kept and still load; the Profile shows what to fix
      under the field until they're changed.
 
+10. **Choosing photo types when adding several photos (Phase 16).** Add photos has a toggle:
+    **Same type for all** (the default, one dropdown) or **Choose for each** (a list with a small
+    preview, the file name and Landscape / Portrait / Street buttons per photo; arrow keys and
+    L, P, S work too). Switching keeps the choices made. A single photo just shows its type.
+
 ## Large exhibits (Phase 14)
 
 Each photo copy gets a small saved preview (480 px on the longest side) in `Photos\Thumbs`, made
