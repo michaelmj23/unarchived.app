@@ -92,6 +92,13 @@ public sealed class SlidesView : Control
 
     public void ShowLast() => Step(() => _player.GoTo(_player.Count - 1));
 
+    /// <summary>Goes straight to a photo, without a fade (the start screen fades to the slides itself).</summary>
+    public void JumpTo(int index)
+    {
+        _player.GoTo(index);
+        Changed();
+    }
+
     /// <summary>Hearts the current photo (Exhibit mode only; the service enforces every rule).</summary>
     public void Heart()
     {

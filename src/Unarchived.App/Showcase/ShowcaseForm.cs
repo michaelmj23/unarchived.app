@@ -18,6 +18,10 @@ public enum ShowcaseOutcome
 /// every exhibit, for "Showcase everything"), then the contact card (if turned on), then Most loved.
 /// Esc exits from anywhere. After two minutes with no activity it closes and the app returns to Home.
 /// <para>
+/// Started by a person, it opens on the start screen (<see cref="StartView"/>): play from the start,
+/// or pick a photo to start there. The self-playing attract loop skips it.
+/// </para>
+/// <para>
 /// Self-playing ("attract") mode advances on its own and loops: photos, contact card, Most loved,
 /// then from the start. The first key press, click or scroll hands control to the visitor.
 /// </para>
@@ -37,12 +41,15 @@ public sealed class ShowcaseForm : Form
     private readonly System.Windows.Forms.Timer _autoTimer = new();
     private readonly ActivityFilter _activity;
     private Control? _stage;
+    private StartView? _start;
     private MostLovedView? _mostLoved;
 
     /// <param name="exhibit">The exhibit to show, or null to show every exhibit visitors can see.</param>
     /// <param name="clock">Only tests pass this, to run the 2-minute idle timeout without waiting.</param>
     /// <param name="autoplay">Play by itself and loop (the attract loop) until someone touches a key or clicks.</param>
-    public ShowcaseForm(GalleryService service, Exhibit? exhibit, SlideshowPlayer<Photo> player, IClock? clock = null, bool autoplay = false)
+    /// <param name="startScreen">Open on the start screen (pick where to start) instead of the first photo. Ignored when self-playing.</param>
+    public ShowcaseForm(GalleryService service, Exhibit? exhibit, SlideshowPlayer<Photo> player, IClock? clock = null, bool autoplay = false,
+        bool startScreen = false)
     {
         _idle = new InactivityMonitor(InactivityMonitor.ShowcaseTimeout, clock);
         _service = service;
@@ -68,8 +75,22 @@ public sealed class ShowcaseForm : Form
         _slides.PastEnd += (_, _) => AfterLastPhoto();
         _slides.CloseRequested += (_, _) => Finish(ShowcaseOutcome.Exited);
         _slides.BackgroundChanged += (_, _) => BackColor = _slides.CurrentBackground;
-        BackColor = _slides.CurrentBackground;
-        ShowStage(_slides);
+        if (startScreen && !autoplay && player.Count > 0)
+        {
+            Color accent = exhibit is null ? ThemeManager.Current.Accent : _slides.ColorsFor(player.Items[0]).Accent;
+            _start = new StartView(exhibit?.Name ?? "All exhibits", player.Items,
+                exhibit is null ? photo => service.FindExhibitOf(photo)?.Name ?? "" : null,
+                accent, StartAt, () => Finish(ShowcaseOutcome.Exited));
+            UiScale.Apply(_start);
+            ThemeManager.Apply(_start);
+            BackColor = ThemeManager.Current.Background;
+            ShowStage(_start);
+        }
+        else
+        {
+            BackColor = _slides.CurrentBackground;
+            ShowStage(_slides);
+        }
 
         _activity = new ActivityFilter(_idle, StopAutoplay);
         _idleTimer.Tick += (_, _) =>
@@ -86,7 +107,10 @@ public sealed class ShowcaseForm : Form
             _idleTimer.Start();
             if (IsAutoplaying)
                 ScheduleAutoplay(AutoplayPhotoTime);
-            Imaging.ImageCache.PrefetchAround(_slides.Player);
+            if (OnStartScreen && _slides.Player.Count > 0)
+                Imaging.ImageCache.Prefetch(_slides.Player.Items[0].FilePath); // ready for "Play from the start"
+            else
+                Imaging.ImageCache.PrefetchAround(_slides.Player);
             _slides.Focus();
         };
         FormClosed += (_, _) =>
@@ -98,6 +122,19 @@ public sealed class ShowcaseForm : Form
     }
 
     public ShowcaseOutcome Outcome { get; private set; } = ShowcaseOutcome.Exited;
+
+    /// <summary>True while the start screen is showing.</summary>
+    public bool OnStartScreen => _start is not null && _stage == _start;
+
+    /// <summary>Leaves the start screen and plays from the photo at <paramref name="index"/> (0 = the start).</summary>
+    public void StartAt(int index)
+    {
+        if (!OnStartScreen)
+            return;
+        _slides.JumpTo(Math.Clamp(index, 0, Math.Max(0, _slides.Player.Count - 1)));
+        BackColor = _slides.CurrentBackground;
+        ShowStage(_slides);
+    }
 
     /// <summary>True while the showcase is playing by itself.</summary>
     public bool IsAutoplaying { get; private set; }
@@ -186,6 +223,13 @@ public sealed class ShowcaseForm : Form
         {
             Controls.Remove(_slides);
         }
+        if (_stage is not null && _stage == _start && stage != _start)
+        {
+            // The start screen is only shown once; dispose it when leaving it.
+            Controls.Remove(_start);
+            _start.Dispose();
+            _start = null;
+        }
         _mostLoved = stage as MostLovedView;
         _stage = stage;
         Controls.Add(stage);
@@ -241,6 +285,9 @@ public sealed class ShowcaseForm : Form
             Finish(ShowcaseOutcome.Exited);
             return true;
         }
+
+        if (OnStartScreen && _start!.HandleKey(keyData))
+            return true;
 
         if (_stage == _slides)
         {

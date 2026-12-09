@@ -7,8 +7,9 @@ Checklist section 7 ("Manual checks"), run on 2026-11-29 against commit after Ph
 - **UI**: a scripted run of the real windows (`tests/Unarchived.App.UiChecks`). It opens the actual
   forms off-screen, types into their fields, clicks their buttons, answers dialogs by clicking the
   button a person would, and checks what the screen and the save files show afterwards.
-  Result: **74 / 74 passed** (50 from the checklist, 14 from the December changes list, 3 for
-  large exhibits, 2 for profile links, 3 for choosing photo types, 2 for removing several photos).
+  Result: **77 / 77 passed** (50 from the checklist, 14 from the December changes list, and 13
+  from the tester suggestions: 3 for large exhibits, 2 for profile links, 3 for choosing photo
+  types, 2 for removing several photos, 3 for the Showcase start screen).
 - **Unit**: covered by the automated rule tests (`tests/Unarchived.Core.Tests`, **446 passed**).
 - **App**: the real `Unarchived.exe` was launched and its windows read.
 - **Render**: every screen was rendered in light and dark mode, in Owner and Exhibit mode, with
@@ -107,6 +108,11 @@ Removing several photos (Phase 17): Select, click, Shift+click and Ctrl+A check 
 and the bar counts them; Esc and Cancel leave select mode without closing the editor; Remove asks
 once, Cancel keeps everything, and confirming removes all checked photos in one step, asks once
 about their copies (kept), and survives a restart.
+
+Showcase start screen (Phase 18): an exhibit card's Start showcase opens on the start screen with
+the exhibit's name and Play from the start; arrow keys and Enter start at the chosen photo; Esc on
+the start screen leaves without playing; the sidebar's start screen groups photos under each
+exhibit in play order and Play from the start begins at photo 1; the attract loop skips it.
 
 Extra checks in the scripted run: rename to a blank or duplicate name shows the rule message;
 the Showcase goes photos → contact card → Most loved; Most loved shows its empty message;

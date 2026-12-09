@@ -254,7 +254,8 @@ public sealed class MainForm : ThemedForm, INavigator
         ShowcaseOutcome outcome;
         try
         {
-            using var showcase = new ShowcaseForm(_service, exhibit, player, clock: null, autoplay);
+            // A person starting it gets the start screen; the attract loop plays straight away.
+            using var showcase = new ShowcaseForm(_service, exhibit, player, clock: null, autoplay, startScreen: !autoplay);
             showcase.ShowDialog(this);
             outcome = showcase.Outcome;
         }

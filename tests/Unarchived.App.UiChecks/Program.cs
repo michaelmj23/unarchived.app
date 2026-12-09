@@ -1004,7 +1004,7 @@ static class UiCheck
             {
                 var sc = (ShowcaseForm)form;
                 started = sc;
-                autoplaying = sc.IsAutoplaying;
+                autoplaying = sc.IsAutoplaying && !sc.OnStartScreen; // the attract loop skips the start screen
                 var slides = Get<SlidesView>(sc, "_slides");
                 int before = slides.Player.Index;
                 Call(sc, "AutoplayStep");
@@ -1343,6 +1343,74 @@ static class UiCheck
             editor.Close();
             return kept && removed && done && f.Restart().Gallery.Exhibits.First(x => x.Id == typed.Id).Photos.Count == before - 3;
         });
+
+        // ---------- Phase 18: Showcase start screen ----------
+
+        main = f.NewMain();
+        typed = f.S.Gallery.Exhibits.First(x => x.Id == typed.Id);
+        Check("Start showcase opens on the start screen; arrow keys and Enter start at the chosen photo", () =>
+        {
+            bool onStart = false, titled = false, startedThere = false, leftStart = false;
+            Expect("Unarchived - Showcase", form =>
+            {
+                var sc = (ShowcaseForm)form;
+                onStart = sc.OnStartScreen;
+                titled = AllText(sc).Contains("Types") && AllText(sc).Contains("Play from the start");
+                Key(sc, Keys.Right);
+                Key(sc, Keys.Right);
+                Key(sc, Keys.Enter);
+                Pump(400);
+                var slides = Get<SlidesView>(sc, "_slides");
+                leftStart = !sc.OnStartScreen;
+                startedThere = slides.Player.Index == 2;
+                sc.Close();
+            });
+            main.StartShowcase(typed);
+            return onStart && titled && leftStart && startedThere;
+        });
+
+        Check("Esc on the start screen leaves the Showcase without playing", () =>
+        {
+            bool onStart = false;
+            ShowcaseOutcome? outcome = null;
+            ShowcaseForm? sc = null;
+            Expect("Unarchived - Showcase", form =>
+            {
+                sc = (ShowcaseForm)form;
+                onStart = sc.OnStartScreen;
+                Key(sc, Keys.Escape);
+            });
+            main.StartShowcase(typed);
+            outcome = sc?.Outcome;
+            return onStart && outcome == ShowcaseOutcome.Exited && sc!.IsDisposed;
+        });
+
+        Check("Sidebar Showcase: the start screen groups photos by exhibit; Play from the start begins at photo 1", () =>
+        {
+            List<string>? groups = null;
+            bool playedFromStart = false;
+            Expect("Unarchived - Showcase", form =>
+            {
+                var sc = (ShowcaseForm)form;
+                Control grid = Descendants(sc).First(c => c.GetType().Name == "StartGrid");
+                groups = Get<List<(string Name, Rectangle Bounds)>>(grid, "_headers").Select(h => h.Name).ToList();
+                Click(sc, "▶  Play from the start");
+                Pump(400);
+                playedFromStart = !sc.OnStartScreen && Get<SlidesView>(sc, "_slides").Player.Index == 0;
+                sc.Close();
+            });
+            Call(main, "StartShowcaseFromSidebar");
+            // One heading per exhibit, in the order "Showcase everything" plays them.
+            var expected = new List<string>();
+            foreach (Photo p in f.S.StartShowcaseAll().Items)
+            {
+                string name = f.S.FindExhibitOf(p)!.Name;
+                if (expected.Count == 0 || expected[^1] != name)
+                    expected.Add(name);
+            }
+            return groups is not null && groups.SequenceEqual(expected) && playedFromStart;
+        });
+        main.Close();
 
         Check("No unexpected errors were logged during the run", () =>
             !Directory.Exists(Path.Combine(Root, "harness-errors")) || Directory.GetFiles(Path.Combine(Root, "harness-errors")).Length == 0);

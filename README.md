@@ -99,6 +99,12 @@ click **More info**, then **Run anyway**.
     step, then asks once about their copies (default: keep them). Esc leaves select mode without
     closing the editor; dragging to reorder is off while selecting.
 
+12. **Showcase start screen (Phase 18).** Start showcase (on a card or the sidebar) first opens a
+    full-screen start screen: the exhibit's name, **Play from the start**, and every photo as a
+    numbered tile. Clicking a photo (or arrow keys and Enter) starts the Showcase at that photo;
+    Esc or Back leaves. "Showcase everything" groups the tiles under each exhibit's name. The
+    self-playing attract loop skips the start screen, and visitors see it too.
+
 ## Large exhibits (Phase 14)
 
 Each photo copy gets a small saved preview (480 px on the longest side) in `Photos\Thumbs`, made
