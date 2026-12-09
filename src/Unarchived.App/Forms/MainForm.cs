@@ -34,6 +34,7 @@ public sealed class MainForm : ThemedForm, INavigator
     public MainForm(GalleryService service, bool showWelcome, PageKind? startPage = null, IClock? clock = null)
     {
         _service = service;
+        Imaging.ImageCache.Thumbnails = service.Thumbnails;
         _idle = new InactivityMonitor(InactivityMonitor.ShowcaseTimeout, clock);
         _idleFilter = new IdleFilter(_idle);
         MinimumSize = new Size(1000, 680);
@@ -112,6 +113,7 @@ public sealed class MainForm : ThemedForm, INavigator
             Application.AddMessageFilter(_idleFilter);
             _idle.Touch();
             _attractTimer.Start();
+            Imaging.PreviewBackfill.Start(_service);
         };
         FormClosed += (_, _) =>
         {

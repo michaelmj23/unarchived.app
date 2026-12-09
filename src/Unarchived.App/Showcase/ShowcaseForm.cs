@@ -86,6 +86,7 @@ public sealed class ShowcaseForm : Form
             _idleTimer.Start();
             if (IsAutoplaying)
                 ScheduleAutoplay(AutoplayPhotoTime);
+            Imaging.ImageCache.PrefetchAround(_slides.Player);
             _slides.Focus();
         };
         FormClosed += (_, _) =>

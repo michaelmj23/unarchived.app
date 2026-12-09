@@ -303,8 +303,9 @@ public sealed class PhotoGrid : Control, IThemedControl
                 continue;
             Photo photo = _photos[i];
             bool missing = _isMissing(photo);
-            Image? image = missing ? null : ImageCache.Get(photo.FilePath);
-            PhotoPainter.Draw(g, tile, image, photo.Rotation, p.SurfaceAlt, radius);
+            bool loading = false;
+            Image? image = missing ? null : ImageCache.GetOrQueue(photo.FilePath, ImageCache.Thumbnail, this, out loading);
+            PhotoPainter.Draw(g, tile, image, photo.Rotation, p.SurfaceAlt, radius, loading ? "" : "File not found");
 
             if (_dragging && i == _pressIndex)
             {

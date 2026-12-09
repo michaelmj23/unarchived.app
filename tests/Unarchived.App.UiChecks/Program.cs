@@ -8,6 +8,7 @@ using System.Text;
 using Unarchived.App;
 using Unarchived.App.Controls;
 using Unarchived.App.Forms;
+using Unarchived.App.Imaging;
 using Unarchived.App.Pages;
 using Unarchived.App.Showcase;
 using Unarchived.App.Theming;
@@ -1133,6 +1134,58 @@ static class UiCheck
         });
 
         main.Close();
+
+        // ---------- Phase 14: speed with large exhibits ----------
+
+        f.S.SwitchToOwnerMode("1234");
+        Exhibit big = f.S.CreateExhibit("Big exhibit");
+        var bigFiles = Enumerable.Range(0, 60).Select(i => LargeJpeg(Path.Combine(f.Originals, $"big-{i:00}.jpg"), i)).ToList();
+
+        Check("Large exhibit (60 photos): every photo gets a saved preview at import; older ones are backfilled", () =>
+        {
+            f.S.ImportPhotos(big, bigFiles.Select(p => new PhotoImport(p, PhotoType.Landscape)).ToList());
+            bool all = big.Photos.Count == 60 && big.Photos.All(p => f.S.Thumbnails.HasCurrent(p.FilePath));
+            bool inOrder = big.Photos.Select(p => p.Title).SequenceEqual(bigFiles.Select(Path.GetFileNameWithoutExtension));
+            foreach (Photo p in big.Photos.Take(10))
+                File.Delete(f.S.Thumbnails.PathFor(p.FilePath)!);
+            int made = f.S.Thumbnails.Backfill(f.S.PhotoCopyPaths());
+            return all && inOrder && made == 10 && big.Photos.All(p => f.S.Thumbnails.HasCurrent(p.FilePath));
+        });
+
+        Check("Large exhibit: the editor opens quickly and fills in the photos in the background", () =>
+        {
+            foreach (Photo p in big.Photos)
+                ImageCache.Forget(p.FilePath);
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            using var editor = new ExhibitEditorForm(f.S, big);
+            Show(editor);
+            long openMs = timer.ElapsedMilliseconds;
+            // Off-screen windows get no paint messages, so ask the grid to paint itself, as the screen would.
+            var grid = Get<PhotoGrid>(editor, "_grid");
+            using (var canvas = new Bitmap(grid.Width, Math.Min(grid.Height, 900)))
+                grid.DrawToBitmap(canvas, new Rectangle(0, 0, canvas.Width, canvas.Height));
+            var visible = big.Photos.Take(8).ToList();
+            bool filled = WaitFor(() => visible.All(p => ImageCache.IsCached(p.FilePath, ImageCache.Thumbnail)), 4000);
+            editor.Close();
+            Console.WriteLine($"      editor opened in {openMs} ms");
+            return openMs < 1500 && filled;
+        });
+
+        Check("Showcase loads the next and previous photos ahead of time", () =>
+        {
+            var player = f.S.StartShowcase(big);
+            using var sc = new ShowcaseForm(f.S, big, player);
+            Show(sc);
+            var slides = Get<SlidesView>(sc, "_slides");
+            Photo Neighbor(int step) => player.Items[(player.Index + step + player.Count) % player.Count];
+            bool ahead = WaitFor(() => ImageCache.IsCached(Neighbor(1).FilePath, ImageCache.Display)
+                && ImageCache.IsCached(Neighbor(-1).FilePath, ImageCache.Display), 4000);
+            slides.Next();
+            bool aheadAgain = WaitFor(() => ImageCache.IsCached(Neighbor(1).FilePath, ImageCache.Display), 4000);
+            sc.Close();
+            return ahead && aheadAgain;
+        });
+
         Check("No unexpected errors were logged during the run", () =>
             !Directory.Exists(Path.Combine(Root, "harness-errors")) || Directory.GetFiles(Path.Combine(Root, "harness-errors")).Length == 0);
     }
@@ -1292,6 +1345,39 @@ static class UiCheck
         }
         form.Show();
         Pump();
+    }
+
+    /// <summary>Keeps the app responsive until the condition holds or the time runs out.</summary>
+    static bool WaitFor(Func<bool> condition, int ms)
+    {
+        var until = DateTime.Now.AddMilliseconds(ms);
+        while (DateTime.Now < until)
+        {
+            if (condition())
+                return true;
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
+        return condition();
+    }
+
+    /// <summary>A 1600×1200 JPEG with its own colors and shapes, like a small camera photo.</summary>
+    static string LargeJpeg(string path, int seed)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var rnd = new Random(seed);
+        using var bmp = new Bitmap(1600, 1200);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.Clear(Color.FromArgb(rnd.Next(30, 220), rnd.Next(30, 220), rnd.Next(30, 220)));
+            for (int i = 0; i < 40; i++)
+            {
+                using var b = new SolidBrush(Color.FromArgb(rnd.Next(80, 220), rnd.Next(256), rnd.Next(256), rnd.Next(256)));
+                g.FillEllipse(b, rnd.Next(1600), rnd.Next(1200), rnd.Next(40, 500), rnd.Next(40, 500));
+            }
+        }
+        bmp.Save(path, System.Drawing.Imaging.ImageFormat.Jpeg);
+        return path;
     }
 
     static void Pump(int ms = 150)

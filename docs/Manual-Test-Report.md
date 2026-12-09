@@ -7,8 +7,9 @@ Checklist section 7 ("Manual checks"), run on 2026-11-29 against commit after Ph
 - **UI**: a scripted run of the real windows (`tests/Unarchived.App.UiChecks`). It opens the actual
   forms off-screen, types into their fields, clicks their buttons, answers dialogs by clicking the
   button a person would, and checks what the screen and the save files show afterwards.
-  Result: **64 / 64 passed** (50 from the checklist, 14 from the December changes list).
-- **Unit**: covered by the automated rule tests (`tests/Unarchived.Core.Tests`, **306 passed**).
+  Result: **67 / 67 passed** (50 from the checklist, 14 from the December changes list, 3 for
+  large exhibits).
+- **Unit**: covered by the automated rule tests (`tests/Unarchived.Core.Tests`, **375 passed**).
 - **App**: the real `Unarchived.exe` was launched and its windows read.
 - **Render**: every screen was rendered in light and dark mode, in Owner and Exhibit mode, with
   generated photos (4000×3000, 300×200, portrait, rotated, missing) and checked by eye.
@@ -87,6 +88,11 @@ settings from EXIF, and Photo details' "Fill from photo" refills cleared fields 
 typed ones; pages cross-fade and the fade cleans up after itself, and with Animations off every
 change is instant.
 
+Large exhibits (Phase 14): adding 60 photos of 1600×1200 saves a preview for each one in the
+same order, and deleted previews are made again by the backfill; the exhibit editor opens in about
+0.2 s and fills in the photos in the background within a few seconds; the Showcase has the next
+and previous photos loaded ahead, and again after stepping.
+
 Extra checks in the scripted run: rename to a blank or duplicate name shows the rule message;
 the Showcase goes photos → contact card → Most loved; Most loved shows its empty message;
 F opens the full-screen viewer; the removal question defaults to No on Enter; no unexpected
@@ -116,6 +122,10 @@ errors were written to the error log during the run.
 ## Still needs a person
 
 These were not (or cannot be) checked by script. Worth doing once before the demo:
+
+- **Scroll a 200+ photo exhibit on a slower laptop.** The speed numbers in the README come from the
+  development PC. On first run of this version, older photos get their previews in the background,
+  so the very first scroll may still fill in a little slower than later ones.
 
 - **Scan the Profile QR code with a phone** (item 41). The script confirmed the code is generated
   from `https://instagram.com/mayasantos` for the link `instagram.com/mayasantos`, but it didn't

@@ -137,6 +137,7 @@ public sealed class SlidesView : Control
 
     private void Changed()
     {
+        ImageCache.PrefetchAround(_player);
         UpdateAccessibleName();
         Invalidate();
         Parent?.Invalidate();
@@ -363,7 +364,8 @@ public sealed class SlidesView : Control
             var r = new Rectangle(x + (i - first) * (w + gap), area.Y + 6 * u, w, h);
             _film.Add(r);
             Photo p = _player.Items[i];
-            PhotoPainter.Draw(g, r, ImageCache.Get(p.FilePath), p.Rotation, Palette.Mix(bg, Color.Black, 0.15), 8 * u);
+            Image? thumb = ImageCache.GetOrQueue(p.FilePath, ImageCache.Thumbnail, this, out bool loading);
+            PhotoPainter.Draw(g, r, thumb, p.Rotation, Palette.Mix(bg, Color.Black, 0.15), 8 * u, loading ? "" : "File not found");
             bool selected = i == _player.Index;
             if (selected || _hover == 10 + i)
             {

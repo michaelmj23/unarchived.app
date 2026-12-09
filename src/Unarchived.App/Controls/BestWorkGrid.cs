@@ -165,7 +165,8 @@ public sealed class BestWorkGrid : Control, IThemedControl
                 continue;
             BestWorkItem item = _items[i];
             var image = new Rectangle(tile.X, tile.Y, tile.Width, ImageHeight);
-            PhotoPainter.Draw(g, image, ImageCache.Get(item.Photo.FilePath), item.Photo.Rotation, p.SurfaceAlt, radius);
+            Image? picture = ImageCache.GetOrQueue(item.Photo.FilePath, ImageCache.Thumbnail, this, out bool loading);
+            PhotoPainter.Draw(g, image, picture, item.Photo.Rotation, p.SurfaceAlt, radius, loading ? "" : "File not found");
 
             // Rank badge and heart count on the image.
             int b = UiScale.Px(this, 26);

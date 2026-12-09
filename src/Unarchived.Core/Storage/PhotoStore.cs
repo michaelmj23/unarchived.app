@@ -1,3 +1,5 @@
+using System.Drawing;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using Unarchived.Core.Imaging;
 using Unarchived.Core.Models;
@@ -26,11 +28,17 @@ public sealed record StoredPhoto(
 /// The Photos folder (checklist 3.5). Each imported photo is stored as an exact byte-for-byte copy
 /// named with a random ID plus its original extension. No compression or re-encoding. An identical
 /// copy (same SHA-256) is reused. Original files are only ever read, never changed or deleted.
+/// Each new copy also gets a small saved preview (see <see cref="ThumbnailStore"/>).
 /// </summary>
 public sealed class PhotoStore
 {
+    /// <summary>How many photos an import works on at the same time.</summary>
+    public static readonly int ImportParallelism = Math.Clamp(Environment.ProcessorCount, 1, 4);
+
     private readonly IColorExtractor _colors;
+    private readonly object _sync = new();
     private readonly Dictionary<string, string> _copyByHash = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _pendingByHash = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _indexedPaths = new(StringComparer.OrdinalIgnoreCase);
     private bool _folderScanned;
 
@@ -38,9 +46,13 @@ public sealed class PhotoStore
     {
         Folder = Path.GetFullPath(photosFolder);
         _colors = colorExtractor ?? new DominantColorExtractor();
+        Thumbnails = new ThumbnailStore(Folder);
     }
 
     public string Folder { get; }
+
+    /// <summary>The saved previews of the copies in this folder.</summary>
+    public ThumbnailStore Thumbnails { get; }
 
     /// <summary>
     /// Tells the store which copies the gallery already knows about, so it doesn't have to
@@ -48,10 +60,13 @@ public sealed class PhotoStore
     /// </summary>
     public void RegisterKnownCopies(IEnumerable<Photo> photos)
     {
-        foreach (Photo p in photos)
+        lock (_sync)
         {
-            if (IsInStore(p.FilePath) && File.Exists(p.FilePath))
-                Remember(p.ContentHash, p.FilePath);
+            foreach (Photo p in photos)
+            {
+                if (IsInStore(p.FilePath) && File.Exists(p.FilePath))
+                    Remember(p.ContentHash, p.FilePath);
+            }
         }
     }
 
@@ -62,6 +77,8 @@ public sealed class PhotoStore
     /// Copies a batch of photos into the Photos folder. Every file must be a readable JPG or PNG.
     /// If any file fails, the whole batch is cancelled: copies made by this batch are deleted and
     /// an <see cref="InvalidPhotoException"/> explains which file failed. Nothing is half-added.
+    /// Up to <see cref="ImportParallelism"/> files are worked on at once; the results keep the
+    /// order of <paramref name="sourcePaths"/>.
     /// </summary>
     /// <param name="progress">Receives the number of files finished so far.</param>
     public IReadOnlyList<StoredPhoto> ImportBatch(IReadOnlyList<string> sourcePaths, IProgress<int>? progress = null)
@@ -70,23 +87,48 @@ public sealed class PhotoStore
         // Check every path up front so an obviously bad file cancels the batch before any copying.
         var paths = sourcePaths.Select(PhotoRules.ValidateImportPath).ToList();
 
-        var results = new List<StoredPhoto>();
+        var results = new StoredPhoto?[paths.Count];
+        var errors = new Exception?[paths.Count];
+        int done = 0;
+        var progressLock = new object();
         try
         {
             Directory.CreateDirectory(Folder);
-            for (int i = 0; i < paths.Count; i++)
-            {
-                results.Add(CopyOne(paths[i]));
-                progress?.Report(i + 1);
-            }
-            return results;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            foreach (StoredPhoto made in results.Where(r => r.IsNewCopy))
-                DeleteCopy(made.CopyPath);
-            throw;
+            throw new InvalidPhotoException("The Photos folder couldn't be created. Nothing was added.", Fields.FilePath);
         }
+
+        Parallel.For(0, paths.Count, new ParallelOptions { MaxDegreeOfParallelism = ImportParallelism }, (i, loop) =>
+        {
+            if (loop.ShouldExitCurrentIteration)
+                return;
+            try
+            {
+                results[i] = CopyOne(paths[i]);
+            }
+            catch (Exception ex)
+            {
+                errors[i] = ex;
+                loop.Stop(); // one failure cancels the batch: don't start any more files
+                return;
+            }
+            lock (progressLock)
+                progress?.Report(++done);
+        });
+
+        int failed = Array.FindIndex(errors, e => e is not null);
+        if (failed >= 0)
+        {
+            foreach (StoredPhoto? made in results)
+            {
+                if (made is { IsNewCopy: true })
+                    DeleteCopy(made.CopyPath);
+            }
+            ExceptionDispatchInfo.Throw(errors[failed]!);
+        }
+        return results.Select(r => r!).ToList();
     }
 
     /// <summary>True when the path is inside the Photos folder (so it is a copy, never an original).</summary>
@@ -111,9 +153,13 @@ public sealed class PhotoStore
         string full = Path.GetFullPath(copyPath);
         if (File.Exists(full))
             File.Delete(full);
+        Thumbnails.Delete(full);
 
-        foreach (var stale in _copyByHash.Where(kv => string.Equals(kv.Value, full, StringComparison.OrdinalIgnoreCase)).ToList())
-            _copyByHash.Remove(stale.Key);
+        lock (_sync)
+        {
+            foreach (var stale in _copyByHash.Where(kv => string.Equals(kv.Value, full, StringComparison.OrdinalIgnoreCase)).ToList())
+                _copyByHash.Remove(stale.Key);
+        }
     }
 
     /// <summary>SHA-256 of a file's bytes, as lowercase hex.</summary>
@@ -137,15 +183,25 @@ public sealed class PhotoStore
         }
 
         string hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-        IReadOnlyList<string> colors = ReadColors(bytes, name);
+        string ext = PhotoRules.GetExtension(sourcePath).ToLowerInvariant();
+        (IReadOnlyList<string> colors, byte[] preview) = ReadImage(bytes, name, ext);
         CameraSettings camera = ExifReader.ReadCamera(bytes);
 
-        string? existing = FindCopy(hash);
-        if (existing is not null)
-            return new StoredPhoto(sourcePath, existing, hash, IsNewCopy: false, colors) { Camera = camera };
+        string copyPath;
+        lock (_sync)
+        {
+            string? existing = _pendingByHash.TryGetValue(hash, out string? pending) ? pending : FindCopy(hash);
+            if (existing is not null)
+            {
+                // A copy made before saved previews existed gets one now.
+                if (!Thumbnails.HasCurrent(existing) && File.Exists(existing))
+                    Thumbnails.TrySave(existing, preview);
+                return new StoredPhoto(sourcePath, existing, hash, IsNewCopy: false, colors) { Camera = camera };
+            }
+            copyPath = Path.Combine(Folder, $"{Guid.NewGuid():N}{ext}");
+            _pendingByHash[hash] = copyPath; // an identical file later in this batch reuses this copy
+        }
 
-        string ext = PhotoRules.GetExtension(sourcePath).ToLowerInvariant();
-        string copyPath = Path.Combine(Folder, $"{Guid.NewGuid():N}{ext}");
         try
         {
             using (var output = new FileStream(copyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -161,19 +217,32 @@ public sealed class PhotoStore
         {
             if (File.Exists(copyPath))
                 File.Delete(copyPath);
+            lock (_sync)
+                _pendingByHash.Remove(hash);
             throw new InvalidPhotoException($"'{name}' couldn't be copied. Nothing from this batch was added.", Fields.FilePath);
         }
 
-        Remember(hash, copyPath);
+        Thumbnails.TrySave(copyPath, preview); // best effort: a missing preview is made again later
+        lock (_sync)
+        {
+            _pendingByHash.Remove(hash);
+            Remember(hash, copyPath);
+        }
         return new StoredPhoto(sourcePath, copyPath, hash, IsNewCopy: true, colors) { Camera = camera };
     }
 
-    private IReadOnlyList<string> ReadColors(byte[] bytes, string name)
+    /// <summary>
+    /// Decodes the photo once: shrinks it to the saved-preview size, then reads the colors from that
+    /// (the color extractor samples a tiny version anyway, so the result is the same).
+    /// </summary>
+    private (IReadOnlyList<string> Colors, byte[] Preview) ReadImage(byte[] bytes, string name, string ext)
     {
         try
         {
-            using var image = ImageLoader.FromBytes(bytes);
-            return _colors.Extract(image);
+            using Bitmap small = ImageLoader.Decode(bytes, image => ImageLoader.Shrink(image, ThumbnailStore.Size));
+            IReadOnlyList<string> colors = _colors.Extract(small);
+            byte[] preview = Thumbnails.EncodeFor(Path.Combine(Folder, "preview" + ext), small);
+            return (colors, preview);
         }
         catch (Exception ex) when (ex is ArgumentException or OutOfMemoryException or System.Runtime.InteropServices.ExternalException)
         {

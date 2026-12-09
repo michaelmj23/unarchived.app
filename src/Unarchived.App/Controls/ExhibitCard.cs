@@ -125,9 +125,10 @@ public sealed class ExhibitCard : Control, IThemedControl
 
         var cover = new Rectangle(pad, pad, Width - pad * 2, (Width - pad * 2) * 3 / 4);
         var photo = _summary.CoverPhoto;
-        Image? image = photo is null ? null : ImageCache.Get(photo.FilePath);
+        bool loading = false;
+        Image? image = photo is null ? null : ImageCache.GetOrQueue(photo.FilePath, ImageCache.Thumbnail, this, out loading);
         PhotoPainter.Draw(g, cover, image, photo?.Rotation ?? 0, p.SurfaceAlt, Drawing.Scale(this, 10),
-            _summary.PhotoCount == 0 ? "No photos yet" : "File not found");
+            loading ? "" : _summary.PhotoCount == 0 ? "No photos yet" : "File not found");
 
         int y = cover.Bottom + Drawing.Scale(this, 10);
         var nameRect = new Rectangle(pad, y, Width - pad * 2, Drawing.Scale(this, 24));

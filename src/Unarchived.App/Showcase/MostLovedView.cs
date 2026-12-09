@@ -164,6 +164,7 @@ public sealed class MostLovedView : UserControl
             return;
         int rank = _player.Index + 1;
         _frame.SetPhoto(photo.FilePath, photo.Rotation);
+        ImageCache.PrefetchAround(_player);
         _frame.CornerTag = rank == 1 ? "#1  Top pick" : $"#{rank}";
         _frame.BottomRightTag = $"❤ {photo.Hearts.Count}";
         _frame.Invalidate();
@@ -237,7 +238,8 @@ public sealed class MostLovedView : UserControl
                 var r = new Rectangle(i * (w + gap), 12 * u, w, h);
                 _tiles.Add(r);
                 Photo photo = _photos[i];
-                PhotoPainter.Draw(g, r, ImageCache.Get(photo.FilePath), photo.Rotation, p.SurfaceAlt, 8 * u);
+                Image? image = ImageCache.GetOrQueue(photo.FilePath, ImageCache.Thumbnail, this, out bool loading);
+                PhotoPainter.Draw(g, r, image, photo.Rotation, p.SurfaceAlt, 8 * u, loading ? "" : "File not found");
                 int b = 22 * u;
                 var badge = new Rectangle(r.X + 6 * u, r.Y + 6 * u, b, b);
                 using (var white = new SolidBrush(Color.White))

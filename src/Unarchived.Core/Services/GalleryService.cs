@@ -492,6 +492,16 @@ public sealed class GalleryService
     /// <summary>True when the photo's copy is gone ("File not found").</summary>
     public bool IsMissing(Photo photo) => !_probe.Exists(photo.FilePath);
 
+    /// <summary>The small saved previews of the photo copies.</summary>
+    public ThumbnailStore Thumbnails => _photos.Thumbnails;
+
+    /// <summary>The copy path of every photo in the gallery (some copies are shared by several photos).</summary>
+    public IReadOnlyList<string> PhotoCopyPaths() => Gallery.Exhibits
+        .SelectMany(e => e.Photos)
+        .Select(p => p.FilePath)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
     /// <summary>True in Exhibit mode when more than half the exhibit's photos are missing. Owner mode never hides.</summary>
     public bool IsHidden(Exhibit exhibit) => !IsOwnerMode && exhibit.IsHiddenFromVisitors(_probe);
 

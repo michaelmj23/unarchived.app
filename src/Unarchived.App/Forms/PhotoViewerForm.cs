@@ -92,7 +92,14 @@ public sealed class PhotoViewerForm : Form
             Fade.Set(0f);
             Fade.To(1f, Theming.Motion.Normal, () => _fromPhoto = null);
         }
+        ImageCache.PrefetchAround(_player);
         Invalidate();
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ImageCache.PrefetchAround(_player);
     }
 
     protected override void OnPaint(PaintEventArgs e)

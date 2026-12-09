@@ -73,3 +73,24 @@ click **More info**, then **Run anyway**.
    "Fill from photo" button, and every value can still be typed over. Orientation is still not
    read (sideways photos use Rotate). *Confirm this change with the instructor.*
 8. **The sidebar Showcase plays every exhibit**, not one exhibit (exhibit cards still play one).
+
+## Large exhibits (Phase 14)
+
+Each photo copy gets a small saved preview (480 px on the longest side) in `Photos\Thumbs`, made
+when the photo is added. Grids, cards, Best work and the Showcase filmstrip load these previews on
+a background thread and show a plain placeholder until each one is ready, so scrolling never waits
+on the disk. The Showcase, viewer and Most loved load the next and previous photo ahead of time.
+Imports work on up to four photos at once (still all-or-nothing).
+
+Previews are only a speed-up: the copies in `Photos` stay exact, unchanged files. A missing, old or
+damaged preview is made again from its copy, and photos added before Phase 14 get theirs in the
+background the first time the new version runs. Deleting `Photos\Thumbs` is safe.
+
+Measured with 250 photos at 4000×3000 on the development PC:
+
+| | Before | After |
+|---|---|---|
+| Adding 250 photos | 38 s | 11 s |
+| A photo's thumbnail, first time | 160 ms, app frozen | 9 ms from the preview, in the background |
+| Main thread busy while a screenful of photos appears | about 2.4 s | under 0.1 s |
+| Next photo in the Showcase | about 190 ms | instant (loaded ahead) |
