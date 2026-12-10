@@ -1,7 +1,7 @@
 # OOP map
 
 Where each object-oriented idea lives in the code, for the defense. Every link opens the real class.
-Line numbers are as of Phase 13.
+Line numbers are as of version 1.2.0 (Phase 18).
 
 ## 1. Inheritance and polymorphism: the Photo types
 
@@ -10,7 +10,7 @@ Line numbers are as of Phase 13.
 | `Photo` is **abstract**. It holds everything all photos share (title, tags, hearts, rotation, colors). | [Photo.cs:18](../src/Unarchived.Core/Models/Photo.cs#L18) |
 | Two **abstract members** each subclass must fill in: `Type` and `GetCaptionText()`. | [Photo.cs:38](../src/Unarchived.Core/Models/Photo.cs#L38), [Photo.cs:111](../src/Unarchived.Core/Models/Photo.cs#L111) |
 | `LandscapePhoto`, `PortraitPhoto`, `StreetPhoto` **override** `GetCaptionText()`. Each orders the camera settings by what matters for that kind of shot. | [Photo.cs:133](../src/Unarchived.Core/Models/Photo.cs#L133), [:147](../src/Unarchived.Core/Models/Photo.cs#L147), [:161](../src/Unarchived.Core/Models/Photo.cs#L161) |
-| The **polymorphic call**: the Showcase calls `photo.GetCaptionText()` without knowing the type. The right override runs. | [SlidesView.cs:283](../src/Unarchived.App/Showcase/SlidesView.cs#L283) |
+| The **polymorphic call**: the Showcase calls `photo.GetCaptionText()` without knowing the type. The right override runs. | [SlidesView.cs:291](../src/Unarchived.App/Showcase/SlidesView.cs#L291) |
 | `PhotoFactory.Create` (a **factory**) turns a `PhotoType` into the right subclass, so nothing else uses `new LandscapePhoto(...)`. | [Photo.cs:168](../src/Unarchived.Core/Models/Photo.cs#L168) |
 
 **Example to say out loud:** the same camera settings produce a different caption for each photo
@@ -40,11 +40,11 @@ type. [PhotoRulesTests.cs:202](../tests/Unarchived.Core.Tests/PhotoRulesTests.cs
 | Interface | What it promises | Who implements it | Why it matters |
 |---|---|---|---|
 | [`IPresentable`](../src/Unarchived.Core/Models/IPresentable.cs) | Title, file, rotation, colors, caption | `Photo` (and so all three subclasses) | Anything presentable can go in a slideshow. |
-| [`IColorExtractor`](../src/Unarchived.Core/Imaging/ColorExtractors.cs#L9) | `Extract(image)` → hex colors | `DominantColorExtractor`, `AverageColorExtractor` | `PhotoStore` only knows the interface ([PhotoStore.cs:40](../src/Unarchived.Core/Storage/PhotoStore.cs#L40)), so the strategy can be swapped. |
+| [`IColorExtractor`](../src/Unarchived.Core/Imaging/ColorExtractors.cs#L9) | `Extract(image)` → hex colors | `DominantColorExtractor`, `AverageColorExtractor` | `PhotoStore` only knows the interface ([PhotoStore.cs:48](../src/Unarchived.Core/Storage/PhotoStore.cs#L48)), so the strategy can be swapped. |
 | [`IDataProtector`](../src/Unarchived.Core/Storage/IDataProtector.cs) | `Protect` / `Unprotect` bytes | `DpapiProtector` (Windows encryption) | The save file and PIN file don't depend on DPAPI directly. |
 | [`IClock`](../src/Unarchived.Core/Abstractions/IClock.cs) | `UtcNow` | `SystemClock`; tests use `FakeClock` | Tests run the 3-second heart cooldown, PIN lockout and 2-minute timeout instantly. |
 | [`IFileProbe`](../src/Unarchived.Core/Models/IFileProbe.cs) | `Exists(path)` | `DiskFileProbe`; tests use `FakeFileProbe` | Tests "delete" a photo file without touching the disk. |
-| [`IThemedControl`](../src/Unarchived.App/Theming/ThemeManager.cs#L27) | `ApplyTheme(palette)` | Every custom control | `ThemeManager.Apply` recolors any control the same way. |
+| [`IThemedControl`](../src/Unarchived.App/Theming/ThemeManager.cs#L27) | `ApplyTheme(palette)` | The shared custom controls in `Controls/` | `ThemeManager.Apply` recolors any control the same way. |
 | [`INavigator`](../src/Unarchived.App/Pages/INavigator.cs) | `Navigate(page)` | `MainForm` | Pages ask to change page without knowing about the main window. |
 
 `IClock`, `IFileProbe` and `IDataProtector` are passed in through constructors (**dependency
@@ -57,7 +57,7 @@ handles stepping through any list of presentable things: next and previous wrap 
 text, and an empty list.
 - The constraint means it can only hold things that can be shown.
 - The same class drives three screens:
-  - the Showcase ([GalleryService.cs:571](../src/Unarchived.Core/Services/GalleryService.cs#L571))
+  - the Showcase ([GalleryService.cs:581](../src/Unarchived.Core/Services/GalleryService.cs#L581))
   - Most loved ([MostLovedView.cs:31](../src/Unarchived.App/Showcase/MostLovedView.cs#L31))
   - the full-screen viewer ([PhotoViewerForm.cs:23](../src/Unarchived.App/Forms/PhotoViewerForm.cs#L23))
 
@@ -75,7 +75,7 @@ text, and an empty list.
 ## 5. One entry point: GalleryService
 
 [`GalleryService`](../src/Unarchived.Core/Services/GalleryService.cs) is the only way the UI changes data.
-- **Owner-only actions** call `EnsureOwner()` first ([GalleryService.cs:644](../src/Unarchived.Core/Services/GalleryService.cs#L644)). This is used in 12 places.
+- **Owner-only actions** call `EnsureOwner()` first ([GalleryService.cs:654](../src/Unarchived.Core/Services/GalleryService.cs#L654)). Some methods call it directly; the rest go through the `OwnerChange` helper, which checks, makes the change and saves.
 - **Hearts** are refused in Owner mode ([:469](../src/Unarchived.Core/Services/GalleryService.cs#L469)).
 
 So the mode rules hold even if a screen forgets to hide a button. This is the **separation of
@@ -89,8 +89,9 @@ concerns** between the two projects:
 ## 6. Records (immutable results)
 
 Service results are C# `record`s. They are immutable and compared by value. Examples:
-`MostLovedResult`, `BestWorkItem`, `HeartResult`, `GalleryStats` and `PinCheckResult`, in
-[ServiceResults.cs](../src/Unarchived.Core/Services/ServiceResults.cs).
+`MostLovedResult`, `BestWorkItem`, `HeartResult` and `GalleryStats`, in
+[ServiceResults.cs](../src/Unarchived.Core/Services/ServiceResults.cs), and `PinCheckResult`, in
+[PinService.cs](../src/Unarchived.Core/Security/PinService.cs).
 
 `CameraSettings` is immutable too. `FillBlanksFrom` returns a new object instead of changing the
 existing one ([CameraSettings.cs:71](../src/Unarchived.Core/Models/CameraSettings.cs#L71)).
@@ -104,8 +105,8 @@ existing one ([CameraSettings.cs:71](../src/Unarchived.Core/Models/CameraSetting
 ## Quick demo order (about 3 minutes)
 
 1. Open `Photo.cs`: abstract class → three overrides → `PhotoFactory`.
-2. Open `SlidesView.cs:283`: the one polymorphic call.
-3. Open `ColorExtractors.cs` and `PhotoStore.cs:40`: interface + swappable strategy.
+2. Open `SlidesView.cs:291`: the one polymorphic call.
+3. Open `ColorExtractors.cs` and `PhotoStore.cs:48`: interface + swappable strategy.
 4. Open `SlideshowPlayer.cs`: the generic constraint.
 5. Open `Exhibit.cs:11-42`: private list, read-only view, internal mutators.
-6. Run `dotnet test`: 358 tests passing, including the caption-order and encapsulation tests.
+6. Run `dotnet test`: 446 tests passing, including the caption-order and encapsulation tests.
